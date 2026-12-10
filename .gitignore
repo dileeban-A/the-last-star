@@ -1,0 +1,26 @@
+# Local environment and secrets
+.env
+.env.*
+!.env.example
+
+# Dependencies and generated builds
+vendor/
+node_modules/
+dist/
+dist-ssr/
+public/build/
+public/hot
+
+# Local databases and journals
+*.sqlite
+*.sqlite3
+*.sqlite-*
+*.sqlite3-*
+
+# Logs and temporary files
+logs/
+*.log
+*.tmp
+*.temp
+*.swp
+.DS_Store

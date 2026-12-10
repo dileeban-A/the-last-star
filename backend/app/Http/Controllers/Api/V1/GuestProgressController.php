@@ -1,0 +1,142 @@
+<?php
+
+namespace App\Http\Controllers\Api\V1;
+
+use App\Game\MissionChallenges;
+use App\Http\Controllers\Controller;
+use App\Http\Support\GuestSessionCookie;
+use App\Models\GameSession;
+use App\Models\Mission;
+use App\Models\MissionProgress;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+
+class GuestProgressController extends Controller
+{
+    public function index(Request $request): JsonResponse
+    {
+        $session = GuestSessionCookie::resolve($request);
+
+        if ($session === null) {
+            return $this->missingSession();
+        }
+
+        $progress = $session->missionProgress()->get()->keyBy('mission_id');
+
+        $fragments = Mission::query()->orderBy('position')->get()->map(
+            fn (Mission $mission): array => $this->fragmentData($mission, $progress->get($mission->id)),
+        );
+
+        return $this->json([
+            'data' => $fragments,
+            'meta' => [
+                'restored_at' => $session->star_restored_at?->toISOString(),
+                'leaderboard_name' => $session->leaderboardEntry()->value('display_name'),
+            ],
+        ]);
+    }
+
+    public function collect(Request $request, Mission $mission): JsonResponse
+    {
+        $session = GuestSessionCookie::resolve($request);
+
+        if ($session === null) {
+            return $this->missingSession();
+        }
+
+        $progress = $session->missionProgress()->where('mission_id', $mission->id);
+        (clone $progress)->whereNotNull('completed_at')->whereNull('fragment_collected_at')
+            ->update(['fragment_collected_at' => now()]);
+        $entry = $progress->first();
+
+        if ($entry?->fragment_collected_at === null) {
+            return $this->json(['message' => 'Complete the mission to unlock this fragment.'], 409);
+        }
+
+        return $this->json(['data' => $this->fragmentData($mission, $entry)]);
+    }
+
+    public function complete(Request $request, Mission $mission): JsonResponse
+    {
+        $session = GuestSessionCookie::resolve($request);
+
+        if ($session === null) {
+            return $this->missingSession();
+        }
+
+        $validated = $request->validate([
+            'moves' => ['required', 'array', 'list', 'min:3', 'max:5'],
+            'moves.*' => ['required', 'integer', 'between:0,3'],
+        ]);
+
+        if (! MissionChallenges::accepts($mission->slug, array_map(intval(...), $validated['moves']))) {
+            return $this->json(['message' => 'That attempt did not solve the mission. Try again.'], 422);
+        }
+
+        $entry = DB::transaction(function () use ($session, $mission): MissionProgress {
+            $now = now();
+            $session->missionProgress()->insertOrIgnore([
+                'game_session_id' => $session->id,
+                'mission_id' => $mission->id,
+                'completed_at' => $now,
+                'created_at' => $now,
+                'updated_at' => $now,
+            ]);
+
+            $progress = $session->missionProgress()->where('mission_id', $mission->id);
+            (clone $progress)->whereNull('completed_at')->update(['completed_at' => $now]);
+
+            return $progress->firstOrFail();
+        });
+
+        return $this->json(['data' => $this->fragmentData($mission, $entry)]);
+    }
+
+    public function restore(Request $request): JsonResponse
+    {
+        $session = GuestSessionCookie::resolve($request);
+
+        if ($session === null) {
+            return $this->missingSession();
+        }
+
+        if ($session->star_restored_at === null) {
+            $required = MissionChallenges::slugs();
+            $ready = $session->missionProgress()->whereNotNull('completed_at')->whereNotNull('fragment_collected_at')
+                ->whereHas('mission', fn ($query) => $query->whereIn('slug', $required))->count();
+
+            if ($ready !== count($required)) {
+                return $this->json(['message' => 'Complete all five missions and collect every fragment first.'], 409);
+            }
+
+            GameSession::query()->whereKey($session->id)->whereNull('star_restored_at')
+                ->update(['star_restored_at' => now()]);
+            $session->refresh();
+        }
+
+        return $this->json(['data' => ['restored_at' => $session->star_restored_at->toISOString()]]);
+    }
+
+    private function missingSession(): JsonResponse
+    {
+        return $this->json(['message' => 'No guest session was found.'], 401);
+    }
+
+    private function json(array $data, int $status = 200): JsonResponse
+    {
+        return response()->json($data, $status)->header('Cache-Control', 'no-store');
+    }
+
+    private function fragmentData(Mission $mission, ?MissionProgress $progress): array
+    {
+        return [
+            'slug' => $mission->slug,
+            'title' => $mission->title,
+            'position' => $mission->position,
+            'fragment_code' => $mission->fragment_code,
+            'collected_at' => $progress?->fragment_collected_at?->toISOString(),
+            'completed_at' => $progress?->completed_at?->toISOString(),
+        ];
+    }
+}
