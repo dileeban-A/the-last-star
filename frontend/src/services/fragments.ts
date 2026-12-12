@@ -11,7 +11,7 @@ export type GuestFragment = {
   completed_at: string | null
 }
 
-export type GuestProgress = { data: GuestFragment[]; meta: { restored_at: string | null; railway_lap_complete: boolean; leaderboard_name: string | null } }
+export type GuestProgress = { data: GuestFragment[]; meta: { hunt_seed: string; restored_at: string | null; railway_lap_complete: boolean; leaderboard_name: string | null } }
 
 export async function getGuestProgress(signal: AbortSignal): Promise<GuestProgress | null> {
   try {

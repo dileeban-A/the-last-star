@@ -56,7 +56,7 @@ export function FollowCamera({ view, transform, reducedMotion, spawnRevision, ri
     let drag: { id: number; x: number; y: number } | null = null
 
     function start(event: PointerEvent) {
-      if (event.pointerType !== 'mouse' || event.button !== 0 || drag) return
+      if (event.button !== 0 || drag) return
       drag = { id: event.pointerId, x: event.clientX, y: event.clientY }
       canvas.setPointerCapture(event.pointerId)
       canvas.dataset.orbitDragging = 'true'

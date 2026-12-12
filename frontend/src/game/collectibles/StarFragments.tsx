@@ -1,26 +1,15 @@
-import { useRef } from 'react'
+import { useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
 import { BallCollider, useRapier } from '@react-three/rapier'
 import type { Group } from 'three'
 import { playerBodyName } from '@/game/player/playerMovement'
 import type { GuestFragment } from '@/services/fragments'
+import { starPieceLocations } from '@/game/collectibles/starPieceLayout'
 
-const placements: Record<string, { position: [number, number, number]; color: string }> = {
-  'cottage-step': { position: [-7, 1.05, 8.2], color: '#ffdb75' },
-  'workshop-back': { position: [10, 1.05, -13], color: '#ffdb75' },
-  'clock-tower-back': { position: [5.1, 1.05, -13.15], color: '#ffdb75' },
-  'north-cottage': { position: [-7, 1.05, -20.4], color: '#ffdb75' },
-  'eastern-cottage': { position: [16.8, 1.05, 7.2], color: '#ffdb75' },
-  'west-pine': { position: [-20.8, 1.05, 0.25], color: '#ffdb75' },
-  'southwest-pine': { position: [-11.4, 1.05, 15.4], color: '#ffdb75' },
-  'southeast-pine': { position: [12.4, 1.05, 14.35], color: '#ffdb75' },
-  'east-pine': { position: [19.4, 1.05, 0.5], color: '#ffdb75' },
-  'northeast-pine': { position: [16.25, 1.05, -18.6], color: '#ffdb75' },
-}
+const starColor = '#ffdb75'
 
-function Fragment({ position, color, animate, onTouch }: {
+function Fragment({ position, animate, onTouch }: {
   position: [number, number, number]
-  color: string
   animate: boolean
   onTouch: () => void
 }) {
@@ -48,26 +37,29 @@ function Fragment({ position, color, animate, onTouch }: {
       <group ref={crystal}>
         <mesh scale={[0.74, 1.4, 0.74]} rotation={[0, 0, Math.PI / 8]}>
           <octahedronGeometry args={[0.63]} />
-          <meshStandardMaterial color={color} emissive={color} emissiveIntensity={0.73} roughness={0.26} metalness={0.12} flatShading />
+          <meshStandardMaterial color={starColor} emissive={starColor} emissiveIntensity={0.73} roughness={0.26} metalness={0.12} flatShading />
         </mesh>
       </group>
       <mesh position={[0, -0.97, 0]} rotation={[-Math.PI / 2, 0, 0]}>
         <ringGeometry args={[0.58, 0.64, 24]} />
-        <meshBasicMaterial color={color} transparent opacity={0.72} />
+        <meshBasicMaterial color={starColor} transparent opacity={0.72} />
       </mesh>
     </group>
   )
 }
 
-export function StarFragments({ fragments, animate, onCollect }: {
+export function StarFragments({ fragments, seed, animate, onCollect }: {
   fragments: GuestFragment[]
+  seed: string
   animate: boolean
   onCollect: (slug: string) => void
 }) {
-  return fragments.map((fragment) => {
-    const placement = placements[fragment.slug]
-    if (fragment.collected_at !== null || !placement) return null
+  const locations = useMemo(() => starPieceLocations(seed), [seed])
 
-    return <Fragment key={fragment.slug} {...placement} animate={animate} onTouch={() => onCollect(fragment.slug)} />
+  return fragments.map((fragment, index) => {
+    const position = locations[index]
+    if (fragment.collected_at !== null || !position) return null
+
+    return <Fragment key={fragment.slug} position={position} animate={animate} onTouch={() => onCollect(fragment.slug)} />
   })
 }

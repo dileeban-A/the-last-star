@@ -35,6 +35,38 @@ class GuestSessionController extends Controller
             $status = 201;
         }
 
+        return $this->entryResponse($session, $status);
+    }
+
+    public function restart(Request $request): JsonResponse
+    {
+        $previous = GuestSessionCookie::resolve($request);
+
+        if ($previous === null) {
+            return response()->json(['message' => 'No guest session was found.'], 401);
+        }
+
+        if ($previous->hunt_restored_at === null) {
+            return response()->json(['message' => 'Finish the current hunt before starting again.'], 409);
+        }
+
+        $pending = $request->session()->get('guest_replay');
+        $session = ($pending['previous'] ?? null) === $previous->id
+            ? GameSession::query()->find($pending['next'])
+            : null;
+
+        if ($session !== null) {
+            return $this->entryResponse($session, 200);
+        }
+
+        $session = GameSession::query()->create();
+        $request->session()->put('guest_replay', ['previous' => $previous->id, 'next' => $session->id]);
+
+        return $this->entryResponse($session, 201);
+    }
+
+    private function entryResponse(GameSession $session, int $status): JsonResponse
+    {
         return $this->sessionResponse($session, $status)->withCookie(cookie(
             name: GuestSessionCookie::NAME,
             value: $session->id,

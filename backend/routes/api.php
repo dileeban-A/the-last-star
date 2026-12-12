@@ -36,6 +36,9 @@ Route::prefix('v1/guest')->name('api.v1.guest.')->middleware('web')->group(funct
     Route::post('session', [GuestSessionController::class, 'store'])
         ->middleware('throttle:guest-entry')->block()->name('session.store');
 
+    Route::post('session/restart', [GuestSessionController::class, 'restart'])
+        ->middleware('throttle:guest-entry')->block()->name('session.restart');
+
     Route::get('fragments', [GuestProgressController::class, 'index'])->name('fragments.index');
     Route::put('fragments/{mission}', [GuestProgressController::class, 'collect'])
         ->middleware('throttle:guest-fragments')->name('fragments.store');

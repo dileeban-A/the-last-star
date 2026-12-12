@@ -47,6 +47,30 @@ class GuestSessionTest extends TestCase
         $this->assertDatabaseCount('game_sessions', 1);
     }
 
+    public function test_play_again_starts_a_fresh_hunt_and_keeps_the_previous_run(): void
+    {
+        $previous = GameSession::query()->create();
+        $this->withCredentials()->withCookie(self::COOKIE, $previous->id);
+        $this->postJson(self::ENDPOINT.'/restart')->assertConflict();
+
+        $previous->hunt_restored_at = now();
+        $previous->railway_lap_at = now();
+        $previous->save();
+
+        $response = $this->postJson(self::ENDPOINT.'/restart')->assertCreated()->assertCookie(self::COOKIE);
+        $nextId = $response->getCookie(self::COOKIE)->getValue();
+        $this->assertNotSame($previous->id, $nextId);
+        $this->postJson(self::ENDPOINT.'/restart')->assertOk()->assertCookie(self::COOKIE, $nextId);
+        $this->assertDatabaseCount('game_sessions', 2);
+        $this->assertNotNull($previous->fresh()->hunt_restored_at);
+
+        $this->withCookie(self::COOKIE, $nextId)->getJson('/api/v1/guest/fragments')
+            ->assertOk()
+            ->assertJsonCount(10, 'data')
+            ->assertJsonPath('meta.restored_at', null)
+            ->assertJsonPath('meta.railway_lap_complete', false);
+    }
+
     public function test_a_raw_session_id_cannot_be_used_as_a_guest_cookie(): void
     {
         $session = GameSession::query()->create();

@@ -9,6 +9,10 @@ export async function enterAsGuest(): Promise<void> {
   await api.post<GuestSessionResponse>('/guest/session')
 }
 
+export function restartGuestSession(signal: AbortSignal): Promise<GuestSession> {
+  return writeGuestData('post', '/guest/session/restart', undefined, signal)
+}
+
 export function guestEntryMessage(error: unknown): string {
   if (axios.isAxiosError(error) && error.response?.status === 429) {
     return 'Too many attempts. Please try again in a minute.'

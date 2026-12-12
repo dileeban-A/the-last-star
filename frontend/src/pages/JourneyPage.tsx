@@ -31,7 +31,7 @@ export function JourneyPage() {
   if (state === 'ready' && progress) {
     return (
       <Suspense fallback={<main className="home-shell" role="status">Loading the village…</main>}>
-        <GuestVillage initialProgress={progress} />
+        <GuestVillage initialProgress={progress} onRestart={retry} />
       </Suspense>
     )
   }

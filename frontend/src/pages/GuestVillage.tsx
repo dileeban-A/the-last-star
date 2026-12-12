@@ -8,12 +8,13 @@ import { FragmentTracker } from '@/game/collectibles/FragmentTracker'
 import { santaWideLapSeconds } from '@/game/world/santaFlightRoute'
 import { celebrationView, followView, squareView, villageViews, type VillageView } from '@/game/world/villageLayout'
 import { collectGuestFragment, recordGuestRailwayLap, restoreGuestStar, type GuestProgress } from '@/services/fragments'
+import { restartGuestSession } from '@/services/guest'
 
 const GameCanvas = lazy(() => import('@/game/GameCanvas'))
 
 const railwayPiece = 'northeast-pine'
 
-export function GuestVillage({ initialProgress }: { initialProgress: GuestProgress }) {
+export function GuestVillage({ initialProgress, onRestart }: { initialProgress: GuestProgress; onRestart: () => void }) {
   const reduceMotion = useMediaQuery('(prefers-reduced-motion: reduce)')
   const audio = useVillageAudio()
   const { play, stop } = audio
@@ -31,6 +32,8 @@ export function GuestVillage({ initialProgress }: { initialProgress: GuestProgre
   const [santaGreeting, setSantaGreeting] = useState(false)
   const [restoring, setRestoring] = useState(false)
   const [savingRestoration, setSavingRestoration] = useState(false)
+  const [restarting, setRestarting] = useState(false)
+  const [restartError, setRestartError] = useState('')
   const [restorationError, setRestorationError] = useState('')
   const scene = useRef<HTMLDivElement>(null)
   const requests = useRef(new Map<string, AbortController>())
@@ -105,6 +108,25 @@ export function GuestVillage({ initialProgress }: { initialProgress: GuestProgre
     scene.current?.scrollIntoView({ block: 'nearest' })
   }
 
+  function playAgain() {
+    if (requests.current.has('restart')) return
+
+    const request = new AbortController()
+    requests.current.set('restart', request)
+    setRestarting(true)
+    setRestartError('')
+    void restartGuestSession(request.signal)
+      .then(() => {
+        if (!request.signal.aborted) onRestart()
+      })
+      .catch(() => {
+        if (request.signal.aborted) return
+        setRestartError('Could not start a new hunt. Try again.')
+        setRestarting(false)
+      })
+      .finally(() => requests.current.delete('restart'))
+  }
+
   function skipCelebration() {
     setRestoring(false)
     setView(squareView)
@@ -171,7 +193,7 @@ export function GuestVillage({ initialProgress }: { initialProgress: GuestProgre
         if (request.signal.aborted) return
 
         setFragments((previous) => previous.map((entry) => entry.slug === slug ? collected : entry))
-        setNotice(`Star piece found near ${collected.title}.`)
+        setNotice('Star piece found!')
         play('fragment')
       })
       .catch(() => {
@@ -224,12 +246,18 @@ export function GuestVillage({ initialProgress }: { initialProgress: GuestProgre
           {restored ? restoring ? (
             <button className="retry-button" type="button" onClick={skipCelebration}>Skip celebration</button>
           ) : !reduceMotion && (
-            <button className="retry-button" type="button" onClick={playCelebration}>Replay celebration</button>
+            <button className="retry-button" type="button" disabled={restarting} onClick={playCelebration}>Replay celebration</button>
           ) : nearPedestal && (
             <button className="journey-button" type="button" onClick={restore} disabled={savingRestoration}>
               {savingRestoration ? 'Restoring…' : 'Restore the Star'}
             </button>
           )}
+          {restored && !restoring && (
+            <button className="journey-button" type="button" disabled={restarting} onClick={playAgain}>
+              {restarting ? 'Starting…' : 'Play again'}
+            </button>
+          )}
+          {restartError && <p role="alert" className="landing-error">{restartError}</p>}
           {restorationError && <p role="alert" className="landing-error">{restorationError}</p>}
         </section>
       )}
@@ -237,7 +265,7 @@ export function GuestVillage({ initialProgress }: { initialProgress: GuestProgre
       <div ref={scene}>
         <Suspense fallback={<div className="game-viewport game-render-feedback" role="status">Loading the village…</div>}>
           <GameCanvas view={view} onResetView={() => setView(followView)} fragments={finalPieceUnlocked ? fragments : fragments.filter((piece) => piece.slug !== railwayPiece)}
-            onCollect={collect} onRailwayLap={recordLap} santaClosePass={santaSquarePass === 'playing' && !reduceMotion}
+            huntSeed={initialProgress.meta.hunt_seed} onCollect={collect} onRailwayLap={recordLap} santaClosePass={santaSquarePass === 'playing' && !reduceMotion}
             restoring={restoring} restored={restored} pedestalActive={canRestore && !restored} onPedestalProximity={setNearPedestal} onFootstep={onFootstep} />
         </Suspense>
       </div>

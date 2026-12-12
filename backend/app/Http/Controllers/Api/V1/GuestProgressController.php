@@ -32,6 +32,7 @@ class GuestProgressController extends Controller
         return $this->json([
             'data' => $fragments,
             'meta' => [
+                'hunt_seed' => substr(hash('sha256', $session->id), 0, 8),
                 'restored_at' => $session->hunt_restored_at?->toISOString(),
                 'railway_lap_complete' => $session->railway_lap_at !== null,
                 'leaderboard_name' => $session->leaderboardEntry()->value('display_name'),

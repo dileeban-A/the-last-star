@@ -39,10 +39,11 @@ function RendererLifecycle({ onContextLost }: { onContextLost: (lost: boolean) =
   return null
 }
 
-export default function GameCanvas({ view, onResetView, fragments, onCollect, restoring, restored, pedestalActive, onPedestalProximity, onFootstep, onRailwayLap, santaClosePass }: {
+export default function GameCanvas({ view, onResetView, fragments, huntSeed, onCollect, restoring, restored, pedestalActive, onPedestalProximity, onFootstep, onRailwayLap, santaClosePass }: {
   view: VillageView
   onResetView: () => void
   fragments: GuestFragment[]
+  huntSeed: string
   onCollect: (slug: string) => void
   restoring: boolean
   restored: boolean
@@ -169,7 +170,7 @@ export default function GameCanvas({ view, onResetView, fragments, onCollect, re
                   <meshBasicMaterial color="#ffe098" />
                 </mesh>
               )}
-              <StarFragments fragments={fragments} animate={animate} onCollect={onCollect} />
+              <StarFragments fragments={fragments} seed={huntSeed} animate={animate} onCollect={onCollect} />
               <PlayerController trainMoving={trainRunning && !atStation} riding={riding} spawnRevision={spawnRevision} resetTarget={resetTarget} input={input} transform={transform} animate={animate && !restoring} onReady={markReady}
                 onFootstep={inputEnabled ? onFootstep : () => {}} />
               <FollowCamera view={view} riding={riding} transform={transform} reducedMotion={Boolean(reducedMotion)}
@@ -191,6 +192,7 @@ export default function GameCanvas({ view, onResetView, fragments, onCollect, re
             <p>Hold a direction to move. <span className="keyboard-movement-hint">Use WASD or the arrow keys on a keyboard.</span></p>
           )}
           {orbitEnabled && <p className="keyboard-movement-hint">Click and drag the village to rotate the camera.</p>}
+          {orbitEnabled && <p className="touch-camera-hint">Drag the village with one finger to rotate the camera.</p>}
           <button type="button" className="retry-button" disabled={!controlsAvailable || riding} onClick={restartPosition}>
             Reset elf position
           </button>

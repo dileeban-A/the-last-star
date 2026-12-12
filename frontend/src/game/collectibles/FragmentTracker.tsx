@@ -31,8 +31,7 @@ export function FragmentTracker({ fragments, saving, failed, notice, onRetry, la
       )}
       {saving && <p role="status">Saving pickup…</p>}
       {failed.map((slug) => (
-        <button key={slug} type="button" className="retry-button" onClick={() => onRetry(slug)}
-          aria-label={`Retry pickup near ${fragments.find((piece) => piece.slug === slug)?.title}`}>Retry pickup</button>
+        <button key={slug} type="button" className="retry-button" onClick={() => onRetry(slug)}>Retry pickup</button>
       ))}
       {notice && <p className="fragment-notice" role="status">{notice}</p>}
     </section>
