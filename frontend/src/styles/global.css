@@ -300,6 +300,8 @@
   text-align: center;
 }
 
+.game-viewport-orbit canvas { cursor: grab; }
+.game-viewport-orbit canvas[data-orbit-dragging] { cursor: grabbing; }
 .game-render-feedback.game-viewport { height: min(74svh, 55rem); }
 .game-render-overlay { position: absolute; inset: 0; background: #07111fe8; }
 

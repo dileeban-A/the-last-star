@@ -1,3 +1,4 @@
+import type { RailwayStation } from '@/game/world/railwayLayout'
 import { useCallback, useLayoutEffect, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
 import { Object3D, Vector3, type Group, type InstancedMesh } from 'three'
@@ -159,22 +160,22 @@ export function ChristmasRailway({ animate, riding, transform, onStopChange }: {
   animate: boolean
   riding: boolean
   transform: PlayerMovement
-  onStopChange: (stopped: boolean) => void
+  onStopChange: (station: RailwayStation | null) => void
 }) {
   const engine = useRef<Group>(null)
   const firstCar = useRef<Group>(null)
   const secondCar = useRef<Group>(null)
   const smoke = useRef<InstancedMesh>(null)
   const elapsed = useRef(0)
-  const previousStop = useRef<boolean>(null)
+  const previousStop = useRef<RailwayStation | null>(null)
   const motion = useRef({ point: new Vector3(), tangent: new Vector3(), puff: new Object3D() })
 
   const updateTrain = useCallback((time: number) => {
     const { point, tangent, puff } = motion.current
-    const { progress, stopped } = railwayState(time)
-    if (stopped !== previousStop.current) {
-      previousStop.current = stopped
-      onStopChange(stopped)
+    const { progress, station } = railwayState(time)
+    if (station !== previousStop.current) {
+      previousStop.current = station
+      onStopChange(station)
     }
 
     for (const [index, car] of [engine.current, firstCar.current, secondCar.current].entries()) {

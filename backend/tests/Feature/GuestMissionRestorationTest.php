@@ -74,6 +74,10 @@ class GuestMissionRestorationTest extends TestCase
 
         foreach (array_keys(StarHunt::PIECES) as $slug) {
             $this->putJson(self::BASE.'/star/restoration')->assertConflict();
+            if ($slug === StarHunt::RAILWAY_PIECE) {
+                $this->putJson(self::BASE."/fragments/{$slug}")->assertConflict();
+                $this->putJson(self::BASE.'/railway/lap')->assertOk()->assertJsonPath('data.railway_lap_complete', true);
+            }
             $this->putJson(self::BASE."/fragments/{$slug}")->assertOk();
         }
 

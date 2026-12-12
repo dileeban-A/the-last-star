@@ -9,7 +9,7 @@ import { walkingTerrainGroups } from '@/game/physics/collisionGroups'
 import { ElfPlayer } from '@/game/player/ElfPlayer'
 import { playerBodyName, playerSpawn, type PlayerMovement } from '@/game/player/playerMovement'
 
-export function PlayerController({ input, transform, animate, onReady, spawnRevision, onFootstep, riding, trainMoving }: {
+export function PlayerController({ input, transform, animate, onReady, spawnRevision, resetTarget, onFootstep, riding, trainMoving }: {
   input: MovementInput
   transform: PlayerMovement
   animate: boolean
@@ -18,6 +18,7 @@ export function PlayerController({ input, transform, animate, onReady, spawnRevi
   riding: boolean
   trainMoving: boolean
   spawnRevision: number
+  resetTarget: { x: number; y: number; z: number }
 }) {
   const body = useRef<RapierRigidBody>(null)
   const capsule = useRef<RapierCollider>(null)
@@ -59,13 +60,14 @@ export function PlayerController({ input, transform, animate, onReady, spawnRevi
 
     const current = rigidBody.translation()
     if (appliedReset.current !== spawnRevision || outsideFoothills(current.x, current.z)) {
+      const destination = appliedReset.current !== spawnRevision ? resetTarget : playerSpawn
       appliedReset.current = spawnRevision
       verticalSpeed.current = 0
       impact.current = { x: 0, z: 0, cooldown: 0, airborne: false }
       grounded.current = false
       walk.current = { heading: playerSpawn.heading, walking: false }
-      rigidBody.setTranslation(playerSpawn, true)
-      rigidBody.setNextKinematicTranslation(playerSpawn)
+      rigidBody.setTranslation(destination, true)
+      rigidBody.setNextKinematicTranslation(destination)
       invalidate()
       return
     }

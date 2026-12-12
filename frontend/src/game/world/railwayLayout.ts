@@ -10,13 +10,17 @@ export const trainHitboxes = [
   { name: railwayCoachName, halfWidth: 0.97, halfLength: 1.64 },
 ] as const
 
-export const stationBoardingPoint = { x: 0, z: 16.8 }
+export const railwayStations = {
+  christmas: { name: 'Christmas Station', x: 0, z: 16.8 },
+  north: { name: 'North Forest Station', x: 0, z: -30.8 },
+} as const
+export type RailwayStation = keyof typeof railwayStations
 export const stationBoardingRadius = 2.5
 export const stationDwellSeconds = 6
 
 const route = [
   [-4, 23], [-16, 23], [-29, 29], [-40, 20], [-39, 5], [-48, -8],
-  [-42, -28], [-24, -39], [-10, -32], [10, -43], [32, -37], [42, -23],
+  [-42, -28], [-24, -39], [-12, -37], [0, -37], [12, -37], [32, -37], [42, -23],
   [35, -8], [45, 7], [37, 24], [22, 34], [9, 23],
 ]
 
@@ -25,17 +29,31 @@ railwayCurve.arcLengthDivisions = 1000
 export const railwayLength = railwayCurve.getLength()
 
 const clearanceSamples = railwayCurve.getSpacedPoints(360)
-const tripSeconds = railwayLength / 10.5 + 1.2
+const northEngineStop = new Vector3(4, 0, -37)
+const northStop = clearanceSamples.reduce((best, point, index) =>
+  point.distanceToSquared(northEngineStop) < clearanceSamples[best].distanceToSquared(northEngineStop) ? index : best, 0)
+  / (clearanceSamples.length - 1)
+const ramp = 1.2
+const speed = 10.5
+const legs = [
+  { station: 'christmas', start: 0, end: northStop },
+  { station: 'north', start: northStop, end: 1 },
+] as const
+const timedLegs = legs.map((leg) => ({ ...leg, travel: (leg.end - leg.start) * railwayLength / speed + ramp }))
 
-export function railwayState(time: number) {
-  const cycle = time % (stationDwellSeconds + tripSeconds)
-  const run = Math.max(0, cycle - stationDwellSeconds)
-  const ramp = 1.2
-  const rampDistance = (t: number) => t * t / (2 * ramp)
+const cycleSeconds = timedLegs.reduce((sum, leg) => sum + stationDwellSeconds + leg.travel, 0)
+
+export function railwayState(time: number): { station: RailwayStation | null; progress: number } {
+  let cycle = time % cycleSeconds
+  const leg = cycle < stationDwellSeconds + timedLegs[0].travel ? timedLegs[0] : timedLegs[1]
+  if (leg === timedLegs[1]) cycle -= stationDwellSeconds + timedLegs[0].travel
+  if (cycle < stationDwellSeconds) return { station: leg.station, progress: leg.start }
+
+  const run = cycle - stationDwellSeconds
+  const rampDistance = (seconds: number) => seconds * seconds / (2 * ramp)
   const distance = run <= ramp ? rampDistance(run) :
-    run >= tripSeconds - ramp ? tripSeconds - ramp - rampDistance(tripSeconds - run) : run - ramp / 2
-
-  return { stopped: cycle < stationDwellSeconds, progress: distance / (tripSeconds - ramp) }
+    run >= leg.travel - ramp ? leg.travel - ramp - rampDistance(leg.travel - run) : run - ramp / 2
+  return { station: null, progress: leg.start + distance * speed / railwayLength }
 }
 
 export function clearsRailway(x: number, z: number) {

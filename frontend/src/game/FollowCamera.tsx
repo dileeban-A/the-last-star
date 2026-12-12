@@ -1,39 +1,99 @@
 import { useLayoutEffect, useMemo, useRef } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import { useRapier } from '@react-three/rapier'
-import { Vector3 } from 'three'
+import { MathUtils, Matrix4, Quaternion, Vector3 } from 'three'
 import type { PlayerMovement } from '@/game/player/playerMovement'
 import { cameraCollisionGroups, walkingTerrainGroups } from '@/game/physics/collisionGroups'
 import { railwayCoachName, railwayCurve, railwayEngineName } from '@/game/world/railwayLayout'
+import { santaFlightRoute, santaSleighName } from '@/game/world/santaFlightRoute'
 import type { VillageView } from '@/game/world/villageLayout'
 
 const sphereRotation = { x: 0, y: 0, z: 0, w: 1 }
 
 // Fit the loop in camera space, including room for the rail bed and train above it.
 const overviewRoute = railwayCurve.getSpacedPoints(160)
+const santaRoutePoints = santaFlightRoute.getSpacedPoints(72).map((point) => point.add(new Vector3(0, 3, 0)))
+const overviewWithSanta = [...overviewRoute, ...santaRoutePoints]
 const overviewPadding = [-2, 2].flatMap((x) => [-2, 2].flatMap((z) =>
   [0, 4].map((y) => new Vector3(x, y, z)),
 ))
 
-export function FollowCamera({ view, transform, reducedMotion, spawnRevision, riding }: {
+const followElevation = Math.atan2(4.4, 8.7)
+
+export function FollowCamera({ view, transform, reducedMotion, spawnRevision, riding, orbitEnabled, showSanta, santaClosePass }: {
   view: VillageView
   transform: PlayerMovement
   reducedMotion: boolean
   spawnRevision: number
   riding: boolean
+  orbitEnabled: boolean
+  showSanta: boolean
+  santaClosePass: boolean
 }) {
   const { world, rapier } = useRapier()
   const probe = useMemo(() => new rapier.Ball(0.28), [rapier])
-  const { camera, invalidate, size } = useThree()
+  const { camera, gl, invalidate, size } = useThree()
   const scene = useThree((state) => state.scene)
   const snap = useRef(true)
   const boom = useRef(0)
+  const orbit = useRef({ azimuth: 0, elevation: followElevation })
+  const flybyAim = useMemo(() => ({ matrix: new Matrix4(), rotation: new Quaternion() }), [])
   const vectors = useRef({ anchor: new Vector3(), target: new Vector3(), desired: new Vector3(), direction: new Vector3() })
+
+  useLayoutEffect(() => {
+    orbit.current = { azimuth: 0, elevation: followElevation }
+  }, [spawnRevision])
 
   useLayoutEffect(() => {
     snap.current = true
     invalidate(4)
-  }, [invalidate, size.width, size.height, spawnRevision, view, riding])
+  }, [invalidate, size.width, size.height, spawnRevision, view, riding, showSanta, santaClosePass])
+
+  useLayoutEffect(() => {
+    if (!orbitEnabled) return
+
+    const canvas = gl.domElement
+    let drag: { id: number; x: number; y: number } | null = null
+
+    function start(event: PointerEvent) {
+      if (event.pointerType !== 'mouse' || event.button !== 0 || drag) return
+      drag = { id: event.pointerId, x: event.clientX, y: event.clientY }
+      canvas.setPointerCapture(event.pointerId)
+      canvas.dataset.orbitDragging = 'true'
+    }
+
+    function move(event: PointerEvent) {
+      if (!drag || drag.id !== event.pointerId) return
+      const angle = orbit.current
+      angle.azimuth -= (event.clientX - drag.x) * 0.008
+      angle.elevation = MathUtils.clamp(angle.elevation + (event.clientY - drag.y) * 0.006, 0.08, 1.23)
+      drag.x = event.clientX
+      drag.y = event.clientY
+      invalidate()
+    }
+
+    function end(event: PointerEvent) {
+      if (drag?.id !== event.pointerId) return
+      drag = null
+      delete canvas.dataset.orbitDragging
+    }
+
+    canvas.addEventListener('pointerdown', start)
+    canvas.addEventListener('pointermove', move)
+    canvas.addEventListener('pointerup', end)
+    canvas.addEventListener('pointercancel', end)
+    canvas.addEventListener('lostpointercapture', end)
+    return () => {
+      const id = drag?.id
+      if (id !== undefined && canvas.hasPointerCapture(id)) canvas.releasePointerCapture(id)
+      delete canvas.dataset.orbitDragging
+      canvas.removeEventListener('pointerdown', start)
+      canvas.removeEventListener('pointermove', move)
+      canvas.removeEventListener('pointerup', end)
+      canvas.removeEventListener('pointercancel', end)
+      canvas.removeEventListener('lostpointercapture', end)
+    }
+  }, [gl, invalidate, orbitEnabled])
 
   useFrame((_, delta) => {
     if (size.width === 0 || size.height === 0) return
@@ -57,6 +117,21 @@ export function FollowCamera({ view, transform, reducedMotion, spawnRevision, ri
       }
     }
 
+    if (view.id === 'square' && santaClosePass && !riding) {
+      const sleigh = scene.getObjectByName(santaSleighName)
+      if (sleigh?.visible) {
+        const { target, desired } = vectors.current
+        const portrait = Math.max(1, 0.9 / aspect)
+        target.set(0, 0.8, 1.3).applyQuaternion(sleigh.quaternion).add(sleigh.position)
+        desired.set(8 * portrait, 3.4, 5 * portrait).applyQuaternion(sleigh.quaternion).add(sleigh.position)
+        const blend = 1 - Math.exp(-4 * Math.min(delta, 0.075))
+        camera.position.lerp(desired, blend)
+        flybyAim.matrix.lookAt(camera.position, target, camera.up)
+        camera.quaternion.slerp(flybyAim.rotation.setFromRotationMatrix(flybyAim.matrix), blend)
+        return
+      }
+    }
+
     if (view.id !== 'follow') {
       if (!snap.current) return
       const distance = Math.max(1, 0.82 / aspect)
@@ -73,7 +148,7 @@ export function FollowCamera({ view, transform, reducedMotion, spawnRevision, ri
         const [horizontal, vertical] = [camera.projectionMatrix.elements[0], camera.projectionMatrix.elements[5]]
         let fitDistance = 0
 
-        for (const point of overviewRoute) {
+        for (const point of showSanta ? overviewWithSanta : overviewRoute) {
           for (const padding of overviewPadding) {
             desired.copy(point).add(padding).sub(target).applyQuaternion(inverse)
             const extent = Math.max(Math.abs(desired.x) * horizontal, Math.abs(desired.y) * vertical)
@@ -98,7 +173,9 @@ export function FollowCamera({ view, transform, reducedMotion, spawnRevision, ri
     else anchor.lerp(target, 1 - Math.exp(-11 * frameTime))
 
     const portrait = Math.max(1, 0.85 / aspect)
-    direction.set(0, 4.4, 8.7).normalize()
+    const { azimuth, elevation } = orbit.current
+    const horizontal = Math.cos(elevation)
+    direction.set(Math.sin(azimuth) * horizontal, Math.sin(elevation), Math.cos(azimuth) * horizontal)
     const distance = Math.hypot(4.4, 8.7) * portrait
 
     const hit = world.castShape(
@@ -108,8 +185,8 @@ export function FollowCamera({ view, transform, reducedMotion, spawnRevision, ri
       (obstacle) => obstacle.collisionGroups() === walkingTerrainGroups,
     )
     const safeDistance = hit ? Math.max(1.1, hit.time_of_impact - 0.12) : distance
-    if (reset || reducedMotion) boom.current = safeDistance
-    else boom.current += (safeDistance - boom.current) * (1 - Math.exp(-(safeDistance < boom.current ? 15 : 3.5) * frameTime))
+    if (reset || reducedMotion || safeDistance < boom.current) boom.current = safeDistance
+    else boom.current += (safeDistance - boom.current) * (1 - Math.exp(-3.5 * frameTime))
 
     camera.position.copy(anchor).addScaledVector(direction, boom.current)
     camera.lookAt(anchor)

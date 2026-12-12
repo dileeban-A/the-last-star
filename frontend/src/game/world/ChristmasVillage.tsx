@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef } from 'react'
 import { ConvexHullCollider, CuboidCollider, CylinderCollider } from '@react-three/rapier'
 import { Color, Object3D, type InstancedMesh } from 'three'
 import { ChristmasRailway } from '@/game/world/ChristmasRailway'
-import { clearsRailway } from '@/game/world/railwayLayout'
+import { clearsRailway, type RailwayStation } from '@/game/world/railwayLayout'
 import { ChristmasStation, Snowmen } from '@/game/world/WinterLandmarks'
 import type { PlayerMovement } from '@/game/player/playerMovement'
 import { WinterClouds } from '@/game/world/WinterClouds'
@@ -11,6 +11,8 @@ import { playerBounds } from '@/game/player/playerMovement'
 import { VillageSnow } from '@/game/world/VillageSnow'
 import { StaticScenery } from '@/game/world/StaticScenery'
 import { StarCelebration } from '@/game/effects/StarCelebration'
+import { SantaFlyby } from '@/game/effects/SantaFlyby'
+import { villageSquareRadius } from '@/game/world/villageLayout'
 import { BellTower, Block, ClockTower, Cottage, VillageChurch } from '@/game/world/VillageBuildings'
 
 const cottages = [
@@ -44,8 +46,10 @@ function forestNoise(column: number, row: number, seed: number) {
   return value - Math.floor(value)
 }
 
+const clearsNorthStation = (x: number, z: number) => Math.abs(x) > 9 || z > -28 || z < -38
+
 const forest: [number, number, number][] = villagePines
-  .filter(([x, z]) => clearsRailway(x, z))
+  .filter(([x, z]) => clearsRailway(x, z) && clearsNorthStation(x, z))
   .map(([x, z, scale]) => [x, z, scale])
 
 for (let row = -14; row <= 9; row++) {
@@ -53,7 +57,7 @@ for (let row = -14; row <= 9; row++) {
     const x = column * 3.7 + (forestNoise(column, row, 1) - 0.5) * 2.1
     const z = row * 3.7 + (forestNoise(column, row, 2) - 0.5) * 2.1
     const villageArea = Math.abs(x) < 22.5 && z > -22.5 && z < 20
-    if (villageArea || (Math.abs(x) < 9 && z > 15 && z < 24) || !clearsRailway(x, z)) continue
+    if (!clearsNorthStation(x, z) || villageArea || (Math.abs(x) < 9 && z > 15 && z < 24) || !clearsRailway(x, z)) continue
     if (forestNoise(column, row, 3) < 0.16 || villagePines.some(([tx, tz]) => Math.hypot(tx - x, tz - z) < 2.35)) continue
 
     forest.push([x, z, 0.72 + forestNoise(column, row, 4) * 0.85])
@@ -173,7 +177,7 @@ function Lantern({ x, z }: { x: number; z: number }) {
 function VillageSquare({ animate, restored, cinematic }: { animate: boolean; restored: boolean; cinematic: boolean }) {
   return (
     <>
-      <CylinderCollider args={[0.12, 5.98]} position={[0, 0.025, 0]} />
+      <CylinderCollider args={[0.12, villageSquareRadius]} position={[0, 0.025, 0]} />
       <CylinderCollider args={[0.19, 2.47]} position={[0, 0.32, 0]} />
       <mesh position={[0, 0.025, 0]}>
         <cylinderGeometry args={[6, 6.15, 0.24, 20]} />
@@ -247,7 +251,7 @@ export function ChristmasVillage({ animate, restored, cinematic, overview, train
   trainRunning: boolean
   riding: boolean
   transform: PlayerMovement
-  onStopChange: (stopped: boolean) => void
+  onStopChange: (station: RailwayStation | null) => void
 }) {
   return (
     <>
@@ -288,6 +292,7 @@ export function ChristmasVillage({ animate, restored, cinematic, overview, train
         {lamps.map(([x, z]) => <Lantern key={x + ':' + z} x={x} z={z} />)}
         {cottages.map((cottage) => <Cottage key={cottage.position[0]} {...cottage} />)}
         <ChristmasStation />
+        <ChristmasStation north />
         <Snowmen />
         <BellTower />
         <ClockTower />
@@ -296,6 +301,7 @@ export function ChristmasVillage({ animate, restored, cinematic, overview, train
         <SleighStation />
       </StaticScenery>
       <VillageSquare animate={animate} restored={restored} cinematic={cinematic} />
+      {restored && animate && (cinematic || overview) && <SantaFlyby closeUp={cinematic} />}
     </>
   )
 }

@@ -4,6 +4,8 @@ namespace App\Game;
 
 class StarHunt
 {
+    public const RAILWAY_PIECE = 'northeast-pine';
+
     public const PIECES = [
         'cottage-step' => 'Cottage Step',
         'workshop-back' => 'Workshop Back',
@@ -14,6 +16,6 @@ class StarHunt
         'southwest-pine' => 'Southwest Pine',
         'southeast-pine' => 'Southeast Pine',
         'east-pine' => 'East Pine',
-        'northeast-pine' => 'Northeast Pine',
+        self::RAILWAY_PIECE => 'Northeast Pine',
     ];
 }

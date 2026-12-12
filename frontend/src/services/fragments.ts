@@ -11,7 +11,7 @@ export type GuestFragment = {
   completed_at: string | null
 }
 
-export type GuestProgress = { data: GuestFragment[]; meta: { restored_at: string | null; leaderboard_name: string | null } }
+export type GuestProgress = { data: GuestFragment[]; meta: { restored_at: string | null; railway_lap_complete: boolean; leaderboard_name: string | null } }
 
 export async function getGuestProgress(signal: AbortSignal): Promise<GuestProgress | null> {
   try {
@@ -30,6 +30,10 @@ export function collectGuestFragment(slug: string, signal: AbortSignal): Promise
 
 export function completeGuestMission(slug: string, moves: number[], signal: AbortSignal): Promise<GuestFragment> {
   return writeGuestData('put', `/guest/missions/${encodeURIComponent(slug)}/completion`, { moves }, signal)
+}
+
+export function recordGuestRailwayLap(signal: AbortSignal): Promise<{ railway_lap_complete: boolean }> {
+  return writeGuestData('put', '/guest/railway/lap', undefined, signal)
 }
 
 export function restoreGuestStar(signal: AbortSignal): Promise<{ restored_at: string }> {

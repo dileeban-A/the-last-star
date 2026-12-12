@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { Canvas, useThree } from '@react-three/fiber'
 import { Physics } from '@react-three/rapier'
 import { FollowCamera } from '@/game/FollowCamera'
@@ -10,8 +10,8 @@ import { PlayerController } from '@/game/player/PlayerController'
 import { VillageBounds } from '@/game/physics/VillageBounds'
 import { createPlayerTransform, playerSpawn } from '@/game/player/playerMovement'
 import { ChristmasVillage } from '@/game/world/ChristmasVillage'
-import { stationBoardingPoint, stationBoardingRadius } from '@/game/world/railwayLayout'
-import type { VillageView } from '@/game/world/villageLayout'
+import { railwayStations, stationBoardingRadius, type RailwayStation } from '@/game/world/railwayLayout'
+import { villageSquareRadius, type VillageView } from '@/game/world/villageLayout'
 import { SceneBoundary } from '@/scenes/SceneBoundary'
 import type { GuestFragment } from '@/services/fragments'
 
@@ -39,7 +39,7 @@ function RendererLifecycle({ onContextLost }: { onContextLost: (lost: boolean) =
   return null
 }
 
-export default function GameCanvas({ view, onResetView, fragments, onCollect, restoring, restored, pedestalActive, onPedestalProximity, onFootstep }: {
+export default function GameCanvas({ view, onResetView, fragments, onCollect, restoring, restored, pedestalActive, onPedestalProximity, onFootstep, onRailwayLap, santaClosePass }: {
   view: VillageView
   onResetView: () => void
   fragments: GuestFragment[]
@@ -49,6 +49,8 @@ export default function GameCanvas({ view, onResetView, fragments, onCollect, re
   pedestalActive: boolean
   onPedestalProximity: (near: boolean) => void
   onFootstep: () => void
+  onRailwayLap: () => void
+  santaClosePass: boolean
 }) {
   const reducedMotion = useMediaQuery('(prefers-reduced-motion: reduce)')
   const compact = useMediaQuery('(max-width: 720px), (pointer: coarse) and (max-height: 540px)')
@@ -56,20 +58,32 @@ export default function GameCanvas({ view, onResetView, fragments, onCollect, re
   const [visible, setVisible] = useState(() => !document.hidden)
   const [rendererAttempt, setRendererAttempt] = useState(0)
   const [rendererReady, setRendererReady] = useState(false)
+  const [resetTarget, setResetTarget] = useState<{ x: number; y: number; z: number }>(playerSpawn)
   const [spawnRevision, setSpawnRevision] = useState(0)
   const markReady = useCallback(() => setRendererReady(true), [])
   const [input] = useState(createMovementInput)
   const [transform] = useState(createPlayerTransform)
-  const [atStation, setAtStation] = useState(true)
+  const [atStation, setAtStation] = useState<RailwayStation | null>('christmas')
   const [riding, setRiding] = useState(false)
+  const ride = useRef<{ boardedAt: RailwayStation; visitedOther: boolean } | null>(null)
   const nearStation = useSyncExternalStore(transform.subscribe, () => {
     const { x, z } = transform.getState()
-    return Math.hypot(x - stationBoardingPoint.x, z - stationBoardingPoint.z) <= stationBoardingRadius
-  }, () => false)
+    return (Object.keys(railwayStations) as RailwayStation[]).find((id) => {
+      const point = railwayStations[id]
+      return Math.hypot(x - point.x, z - point.z) <= stationBoardingRadius
+    }) ?? null
+  }, () => null)
+  const onStopChange = useCallback((station: RailwayStation | null) => {
+    setAtStation(station)
+    const trip = ride.current
+    if (!trip || !station) return
+    if (station !== trip.boardedAt) trip.visitedOther = true
+    else if (trip.visitedOther) onRailwayLap()
+  }, [onRailwayLap])
 
   const nearPedestal = useSyncExternalStore(transform.subscribe, () => {
     const { x, z } = transform.getState()
-    return Math.hypot(x, z) <= 3.5
+    return Math.hypot(x, z) <= villageSquareRadius
   }, () => false)
 
   useEffect(() => {
@@ -91,25 +105,39 @@ export default function GameCanvas({ view, onResetView, fragments, onCollect, re
     setRendererAttempt((attempt) => attempt + 1)
   }
 
-  function restartPosition() {
-    setRiding(false)
-    transform.setState(playerSpawn)
+  function relocate(position: { x: number; y: number; z: number }) {
+    setResetTarget(position)
+    transform.setState({ ...playerSpawn, ...position })
     setSpawnRevision((revision) => revision + 1)
     input.setState({ sources: {} })
     onResetView()
   }
 
+  function restartPosition() {
+    ride.current = null
+    setRiding(false)
+    relocate(playerSpawn)
+  }
+
   const controlsAvailable = visible && !contextLost && rendererReady && !restoring
+  const orbitEnabled = controlsAvailable && !riding && view.id === 'follow'
+  const canBoard = atStation !== null && nearStation === atStation
   function toggleRide() {
-    if (!controlsAvailable || !atStation || (!riding && !nearStation)) return
+    if (!controlsAvailable || !atStation || (!riding && !canBoard)) return
     input.setState({ sources: {} })
-    if (riding) onResetView()
+    if (riding) {
+      ride.current = null
+      const { x, z } = railwayStations[atStation]
+      relocate({ x, y: playerSpawn.y, z })
+    } else {
+      ride.current = { boardedAt: atStation, visitedOther: false }
+    }
     setRiding(!riding)
   }
 
   const inputEnabled = controlsAvailable && !riding && view.id !== 'railway'
   const animate = visible && !reducedMotion && !contextLost
-  const trainRunning = visible && !contextLost && (!reducedMotion || riding || (nearStation && !atStation))
+  const trainRunning = visible && !contextLost && (!reducedMotion || riding || (nearStation !== null && !canBoard))
   const fallback = (
     <div className="game-render-feedback" role="status">
       <p>The 3D scene could not start. WebGL 2 is required.</p>
@@ -119,7 +147,7 @@ export default function GameCanvas({ view, onResetView, fragments, onCollect, re
 
   return (
     <div className="game-play">
-      <div className="game-viewport">
+      <div className={orbitEnabled ? 'game-viewport game-viewport-orbit' : 'game-viewport'}>
         <SceneBoundary key={rendererAttempt} fallback={fallback}>
           <Canvas
             role="img"
@@ -134,7 +162,7 @@ export default function GameCanvas({ view, onResetView, fragments, onCollect, re
             <Physics colliders={false} timeStep={1 / 60} updatePriority={-100} paused={!visible || contextLost || restoring}>
               <VillageBounds />
               <ChristmasVillage animate={animate} restored={restored} cinematic={restoring && animate} overview={view.id === 'square' && !riding}
-                trainRunning={trainRunning} riding={riding} transform={transform} onStopChange={setAtStation} />
+                trainRunning={trainRunning} riding={riding} transform={transform} onStopChange={onStopChange} />
               {pedestalActive && (
                 <mesh position={[0, 0.53, 0]} rotation={[-Math.PI / 2, 0, 0]}>
                   <ringGeometry args={[1.9, 2.2, 48]} />
@@ -142,9 +170,10 @@ export default function GameCanvas({ view, onResetView, fragments, onCollect, re
                 </mesh>
               )}
               <StarFragments fragments={fragments} animate={animate} onCollect={onCollect} />
-              <PlayerController trainMoving={trainRunning && !atStation} riding={riding} spawnRevision={spawnRevision} input={input} transform={transform} animate={animate && !restoring} onReady={markReady}
+              <PlayerController trainMoving={trainRunning && !atStation} riding={riding} spawnRevision={spawnRevision} resetTarget={resetTarget} input={input} transform={transform} animate={animate && !restoring} onReady={markReady}
                 onFootstep={inputEnabled ? onFootstep : () => {}} />
-              <FollowCamera view={view} riding={riding} transform={transform} reducedMotion={Boolean(reducedMotion)} spawnRevision={spawnRevision} />
+              <FollowCamera view={view} riding={riding} transform={transform} reducedMotion={Boolean(reducedMotion)}
+                spawnRevision={spawnRevision} orbitEnabled={orbitEnabled} showSanta={restored && !reducedMotion} santaClosePass={santaClosePass} />
             </Physics>
           </Canvas>
         </SceneBoundary>
@@ -161,6 +190,7 @@ export default function GameCanvas({ view, onResetView, fragments, onCollect, re
           {riding ? <p>Enjoy the ride.</p> : view.id === 'railway' ? <p>Switch to Follow elf to move.</p> : (
             <p>Hold a direction to move. <span className="keyboard-movement-hint">Use WASD or the arrow keys on a keyboard.</span></p>
           )}
+          {orbitEnabled && <p className="keyboard-movement-hint">Click and drag the village to rotate the camera.</p>}
           <button type="button" className="retry-button" disabled={!controlsAvailable || riding} onClick={restartPosition}>
             Reset elf position
           </button>
@@ -168,14 +198,14 @@ export default function GameCanvas({ view, onResetView, fragments, onCollect, re
       </div>
       <section className="railway-boarding" aria-labelledby="railway-station-heading">
         <div>
-          <h2 id="railway-station-heading">Christmas Station</h2>
+          <h2 id="railway-station-heading">{nearStation ? railwayStations[nearStation].name : 'Christmas railway'}</h2>
           <p role="status">
-            {riding ? atStation ? 'You’re on board. The train is at the platform.' : 'On board · Next stop: Christmas Station' :
-              !nearStation ? 'Walk to the gold marker by the platform to board.' :
-              atStation ? 'The train is at the platform.' : 'Wait here for the train to return.'}
+            {riding ? atStation ? `On board at ${railwayStations[atStation].name}.` : 'On board · Stay on until you return to your starting station for a full round.' :
+              !nearStation ? 'Walk to the gold marker at Christmas Station or North Forest Station to board.' :
+              canBoard ? 'The train is at the platform.' : 'Wait here for the train to return.'}
           </p>
         </div>
-        <button type="button" className="retry-button" disabled={!controlsAvailable || !atStation || (!nearStation && !riding)}
+        <button type="button" className="retry-button" disabled={!controlsAvailable || !atStation || (!canBoard && !riding)}
           onClick={toggleRide}>{riding ? 'Get off at station' : 'Board Christmas train'}</button>
       </section>
     </div>

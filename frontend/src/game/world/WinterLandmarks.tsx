@@ -1,9 +1,10 @@
 import { CuboidCollider } from '@react-three/rapier'
 import { Block } from '@/game/world/VillageBuildings'
 
-export function ChristmasStation() {
+export function ChristmasStation({ north = false }: { north?: boolean }) {
   return (
-    <group name="Christmas Station">
+    <group name={north ? "North Forest Station" : "Christmas Station"}
+      position={[0, 0, north ? -14 : 0]} rotation={[0, north ? Math.PI : 0, 0]}>
       <Block position={[0, 0.15, 20.45]} size={[15.8, 0.3, 3.25]} color="#557184" />
       <Block position={[0, 0.32, 21.97]} size={[15.9, 0.12, 0.22]} color="#efbf6e" />
       <Block position={[-5.5, 1.3, 20.4]} size={[3.7, 2.35, 2.1]} color="#92504a" />

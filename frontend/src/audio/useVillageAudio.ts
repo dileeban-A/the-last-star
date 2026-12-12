@@ -7,6 +7,7 @@ const tracks = {
   mission: { file: 'mission', level: 0.72 },
   restoration: { file: 'restoration', level: 0.76 },
   fireworks: { file: 'fireworks', level: 0.68 },
+  santa: { file: 'santa-greeting', format: 'wav', level: 0.96 },
   footstep: { file: 'snow-step', level: 0.4 },
 } as const
 
@@ -34,6 +35,10 @@ export function useVillageAudio() {
 
   const play = useCallback((cue: Cue) => {
     if (enabledRef.current && !document.hidden) sounds.current[cue]?.play()
+  }, [])
+
+  const stop = useCallback((cue: Cue) => {
+    sounds.current[cue]?.stop()
   }, [])
 
   useEffect(() => {
@@ -86,9 +91,10 @@ export function useVillageAudio() {
     setEnabled(true)
     for (const track of Object.keys(tracks) as Track[]) {
       const { file, level } = tracks[track]
+      const format = track === 'santa' ? tracks.santa.format : 'mp3'
       sounds.current[track] ??= new Howl({
-        src: [`${import.meta.env.BASE_URL}audio/${file}.mp3`],
-        format: ['mp3'],
+        src: [`${import.meta.env.BASE_URL}audio/${file}.${format}`],
+        format: [format],
         volume: volume * level,
         loop: track === 'music',
         onloaderror: track === 'music' ? () => {
@@ -102,5 +108,5 @@ export function useVillageAudio() {
     sounds.current.music?.play()
   }
 
-  return { enabled, volume, error, play, toggle, changeVolume }
+  return { enabled, volume, error, play, stop, toggle, changeVolume }
 }

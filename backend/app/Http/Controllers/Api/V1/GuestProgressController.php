@@ -33,6 +33,7 @@ class GuestProgressController extends Controller
             'data' => $fragments,
             'meta' => [
                 'restored_at' => $session->hunt_restored_at?->toISOString(),
+                'railway_lap_complete' => $session->railway_lap_at !== null,
                 'leaderboard_name' => $session->leaderboardEntry()->value('display_name'),
             ],
         ]);
@@ -47,6 +48,17 @@ class GuestProgressController extends Controller
         }
 
         if (isset(StarHunt::PIECES[$mission->slug])) {
+            if ($mission->slug === StarHunt::RAILWAY_PIECE && ! $session->missionProgress()
+                ->where('mission_id', $mission->id)->whereNotNull('fragment_collected_at')->exists()) {
+                $otherPieces = array_diff(array_keys(StarHunt::PIECES), [StarHunt::RAILWAY_PIECE]);
+                $found = $session->missionProgress()->whereNotNull('fragment_collected_at')
+                    ->whereHas('mission', fn ($query) => $query->whereIn('slug', $otherPieces))->count();
+
+                if ($session->railway_lap_at === null || $found !== count($otherPieces)) {
+                    return $this->json(['message' => 'Find nine pieces and complete a full train round first.'], 409);
+                }
+            }
+
             $now = now();
             $session->missionProgress()->insertOrIgnore([
                 'game_session_id' => $session->id,
@@ -107,6 +119,20 @@ class GuestProgressController extends Controller
         });
 
         return $this->json(['data' => $this->fragmentData($mission, $entry)]);
+    }
+
+    public function recordRailwayLap(Request $request): JsonResponse
+    {
+        $session = GuestSessionCookie::resolve($request);
+
+        if ($session === null) {
+            return $this->missingSession();
+        }
+
+        GameSession::query()->whereKey($session->id)->whereNull('railway_lap_at')
+            ->update(['railway_lap_at' => now()]);
+
+        return $this->json(['data' => ['railway_lap_complete' => true]]);
     }
 
     public function restore(Request $request): JsonResponse

@@ -41,6 +41,8 @@ Route::prefix('v1/guest')->name('api.v1.guest.')->middleware('web')->group(funct
         ->middleware('throttle:guest-fragments')->name('fragments.store');
     Route::put('missions/{mission}/completion', [GuestProgressController::class, 'complete'])
         ->middleware('throttle:guest-fragments')->name('missions.complete');
+    Route::put('railway/lap', [GuestProgressController::class, 'recordRailwayLap'])
+        ->middleware('throttle:guest-fragments')->name('railway.lap');
     Route::put('star/restoration', [GuestProgressController::class, 'restore'])
         ->middleware('throttle:guest-fragments')->name('star.restore');
     Route::put('leaderboard', [LeaderboardController::class, 'store'])

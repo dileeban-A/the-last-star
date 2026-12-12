@@ -5,23 +5,30 @@ import { AudioControls } from '@/audio/AudioControls'
 import { useVillageAudio } from '@/audio/useVillageAudio'
 import { GuestSharing } from '@/pages/GuestSharing'
 import { FragmentTracker } from '@/game/collectibles/FragmentTracker'
+import { santaWideLapSeconds } from '@/game/world/santaFlightRoute'
 import { celebrationView, followView, squareView, villageViews, type VillageView } from '@/game/world/villageLayout'
-import { collectGuestFragment, restoreGuestStar, type GuestProgress } from '@/services/fragments'
+import { collectGuestFragment, recordGuestRailwayLap, restoreGuestStar, type GuestProgress } from '@/services/fragments'
 
 const GameCanvas = lazy(() => import('@/game/GameCanvas'))
+
+const railwayPiece = 'northeast-pine'
 
 export function GuestVillage({ initialProgress }: { initialProgress: GuestProgress }) {
   const reduceMotion = useMediaQuery('(prefers-reduced-motion: reduce)')
   const audio = useVillageAudio()
-  const { play } = audio
+  const { play, stop } = audio
   const onFootstep = useCallback(() => play('footstep'), [play])
   const [view, setView] = useState<VillageView>(followView)
   const [fragments, setFragments] = useState(initialProgress.data)
+  const [lapComplete, setLapComplete] = useState(initialProgress.meta.railway_lap_complete)
+  const [lapSaveFailed, setLapSaveFailed] = useState(false)
   const [saving, setSaving] = useState<string[]>([])
   const [failed, setFailed] = useState<string[]>([])
   const [notice, setNotice] = useState('')
   const [nearPedestal, setNearPedestal] = useState(false)
   const [restored, setRestored] = useState(initialProgress.meta.restored_at !== null)
+  const [santaSquarePass, setSantaSquarePass] = useState<'pending' | 'playing' | 'done'>('pending')
+  const [santaGreeting, setSantaGreeting] = useState(false)
   const [restoring, setRestoring] = useState(false)
   const [savingRestoration, setSavingRestoration] = useState(false)
   const [restorationError, setRestorationError] = useState('')
@@ -41,15 +48,48 @@ export function GuestVillage({ initialProgress }: { initialProgress: GuestProgre
     if (!restoring) return
 
     const fireworks = window.setTimeout(() => play('fireworks'), 1800)
+    const greeting = window.setTimeout(() => {
+      setSantaGreeting(true)
+      play('santa')
+    }, 3700)
     const timer = window.setTimeout(() => {
       setRestoring(false)
       setView(squareView)
-    }, 6000)
+    }, 18000)
     return () => {
       window.clearTimeout(timer)
       window.clearTimeout(fireworks)
+      window.clearTimeout(greeting)
+      stop('santa')
     }
-  }, [play, restoring])
+  }, [play, restoring, stop])
+
+  useEffect(() => {
+    if (!restored || restoring || reduceMotion || view.id !== 'square' || santaSquarePass !== 'pending') return
+
+    const timer = window.setTimeout(() => setSantaSquarePass('playing'), 8000)
+    return () => window.clearTimeout(timer)
+  }, [reduceMotion, restored, restoring, santaSquarePass, view.id])
+
+  useEffect(() => {
+    if (santaSquarePass !== 'playing') return
+
+    if (view.id !== 'square' || restoring || reduceMotion) {
+      const cancel = window.setTimeout(() => setSantaSquarePass('done'), 0)
+      return () => window.clearTimeout(cancel)
+    }
+
+    const greeting = window.setTimeout(() => {
+      setSantaGreeting(true)
+      play('santa')
+    }, 2200)
+    const finish = window.setTimeout(() => setSantaSquarePass('done'), santaWideLapSeconds * 1000)
+    return () => {
+      window.clearTimeout(greeting)
+      window.clearTimeout(finish)
+      stop('santa')
+    }
+  }, [play, reduceMotion, restoring, santaSquarePass, stop, view.id])
 
   function playCelebration() {
     play('restoration')
@@ -58,6 +98,8 @@ export function GuestVillage({ initialProgress }: { initialProgress: GuestProgre
       return
     }
 
+    setSantaSquarePass('pending')
+    setSantaGreeting(false)
     setView(celebrationView)
     setRestoring(true)
     scene.current?.scrollIntoView({ block: 'nearest' })
@@ -92,6 +134,28 @@ export function GuestVillage({ initialProgress }: { initialProgress: GuestProgre
         setSavingRestoration(false)
       })
   }
+
+  const finalPieceUnlocked = lapComplete && fragments.every((piece) => piece.slug === railwayPiece || piece.collected_at !== null)
+
+  const recordLap = useCallback(() => {
+    if (lapComplete || requests.current.has('railway-lap')) return
+
+    const request = new AbortController()
+    requests.current.set('railway-lap', request)
+    setLapSaveFailed(false)
+    void recordGuestRailwayLap(request.signal)
+      .then(() => {
+        if (request.signal.aborted) return
+        setLapComplete(true)
+        setNotice('Full train round complete!')
+      })
+      .catch(() => {
+        if (!request.signal.aborted) setLapSaveFailed(true)
+      })
+      .finally(() => {
+        if (!request.signal.aborted) requests.current.delete('railway-lap')
+      })
+  }, [lapComplete])
 
   const collect = useCallback((slug: string) => {
     const fragment = fragments.find((entry) => entry.slug === slug)
@@ -156,23 +220,24 @@ export function GuestVillage({ initialProgress }: { initialProgress: GuestProgre
       </div>
       {(restored || canRestore) && (
         <section className="restoration-panel" aria-label="Star restoration">
-          <p role="status">{restored ? restoring ? 'The fragments are coming together…' : 'The Christmas star is restored.' : nearPedestal ? 'Place the ten pieces on the pedestal to restore the star.' : 'Return to the gold pedestal in the village center.'}</p>
+          <p role="status">{restored ? santaGreeting || reduceMotion ? 'Santa: Wishing you a Merry Christmas and a Happy New Year!' : restoring ? 'The fragments are coming together…' : 'The Christmas star is restored.' : nearPedestal ? 'Place the ten pieces on the pedestal to restore the star.' : 'Go to the village center. Walk into the circular plaza with the gold pedestal.'}</p>
           {restored ? restoring ? (
             <button className="retry-button" type="button" onClick={skipCelebration}>Skip celebration</button>
           ) : !reduceMotion && (
             <button className="retry-button" type="button" onClick={playCelebration}>Replay celebration</button>
-          ) : (
-            <button className="journey-button" type="button" onClick={restore} disabled={savingRestoration || !nearPedestal}>
-              {savingRestoration ? 'Restoring…' : 'Restore the star'}
+          ) : nearPedestal && (
+            <button className="journey-button" type="button" onClick={restore} disabled={savingRestoration}>
+              {savingRestoration ? 'Restoring…' : 'Restore the Star'}
             </button>
           )}
           {restorationError && <p role="alert" className="landing-error">{restorationError}</p>}
         </section>
       )}
-      <FragmentTracker fragments={fragments} saving={saving.length > 0} failed={failed} notice={notice} onRetry={collect} />
+      <FragmentTracker fragments={fragments} saving={saving.length > 0} failed={failed} notice={notice} onRetry={collect} lapComplete={lapComplete} lapSaveFailed={lapSaveFailed} onRetryLap={recordLap} />
       <div ref={scene}>
         <Suspense fallback={<div className="game-viewport game-render-feedback" role="status">Loading the village…</div>}>
-          <GameCanvas view={view} onResetView={() => setView(followView)} fragments={fragments} onCollect={collect}
+          <GameCanvas view={view} onResetView={() => setView(followView)} fragments={finalPieceUnlocked ? fragments : fragments.filter((piece) => piece.slug !== railwayPiece)}
+            onCollect={collect} onRailwayLap={recordLap} santaClosePass={santaSquarePass === 'playing' && !reduceMotion}
             restoring={restoring} restored={restored} pedestalActive={canRestore && !restored} onPedestalProximity={setNearPedestal} onFootstep={onFootstep} />
         </Suspense>
       </div>
