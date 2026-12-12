@@ -39,14 +39,15 @@ function RendererLifecycle({ onContextLost }: { onContextLost: (lost: boolean) =
   return null
 }
 
-export default function GameCanvas({ view, onResetView, fragments, onCollect, restoring, restored, missionOpen, onFootstep }: {
+export default function GameCanvas({ view, onResetView, fragments, onCollect, restoring, restored, pedestalActive, onPedestalProximity, onFootstep }: {
   view: VillageView
   onResetView: () => void
   fragments: GuestFragment[]
   onCollect: (slug: string) => void
   restoring: boolean
   restored: boolean
-  missionOpen: boolean
+  pedestalActive: boolean
+  onPedestalProximity: (near: boolean) => void
   onFootstep: () => void
 }) {
   const reducedMotion = useMediaQuery('(prefers-reduced-motion: reduce)')
@@ -65,6 +66,15 @@ export default function GameCanvas({ view, onResetView, fragments, onCollect, re
     const { x, z } = transform.getState()
     return Math.hypot(x - stationBoardingPoint.x, z - stationBoardingPoint.z) <= stationBoardingRadius
   }, () => false)
+
+  const nearPedestal = useSyncExternalStore(transform.subscribe, () => {
+    const { x, z } = transform.getState()
+    return Math.hypot(x, z) <= 3.5
+  }, () => false)
+
+  useEffect(() => {
+    onPedestalProximity(pedestalActive && rendererReady && !contextLost && !riding && nearPedestal)
+  }, [contextLost, nearPedestal, onPedestalProximity, pedestalActive, rendererReady, riding])
 
   useEffect(() => {
     function updateVisibility() {
@@ -89,7 +99,7 @@ export default function GameCanvas({ view, onResetView, fragments, onCollect, re
     onResetView()
   }
 
-  const controlsAvailable = visible && !contextLost && rendererReady && !restoring && !missionOpen
+  const controlsAvailable = visible && !contextLost && rendererReady && !restoring
   function toggleRide() {
     if (!controlsAvailable || !atStation || (!riding && !nearStation)) return
     input.setState({ sources: {} })
@@ -98,8 +108,8 @@ export default function GameCanvas({ view, onResetView, fragments, onCollect, re
   }
 
   const inputEnabled = controlsAvailable && !riding && view.id !== 'railway'
-  const animate = visible && !reducedMotion && !contextLost && !missionOpen
-  const trainRunning = visible && !contextLost && !missionOpen && (!reducedMotion || riding || (nearStation && !atStation))
+  const animate = visible && !reducedMotion && !contextLost
+  const trainRunning = visible && !contextLost && (!reducedMotion || riding || (nearStation && !atStation))
   const fallback = (
     <div className="game-render-feedback" role="status">
       <p>The 3D scene could not start. WebGL 2 is required.</p>
@@ -114,19 +124,25 @@ export default function GameCanvas({ view, onResetView, fragments, onCollect, re
           <Canvas
             role="img"
             aria-label={riding ? "On board the Christmas train" : `3D Christmas village view of ${view.label} with the guest elf`}
-            camera={{ fov: 48, near: 0.2, far: 200 }}
+            camera={{ fov: 48, near: 0.2, far: view.id === 'square' && !riding ? 320 : 200 }}
             dpr={compact ? 1 : [1, 1.5]}
             frameloop={!visible || contextLost ? 'never' : animate || trainRunning ? 'always' : 'demand'}
             gl={{ alpha: false, antialias: true }}
             fallback={fallback}
           >
             <RendererLifecycle onContextLost={setContextLost} />
-            <Physics colliders={false} timeStep={1 / 60} updatePriority={-100} paused={!visible || contextLost || restoring || missionOpen}>
+            <Physics colliders={false} timeStep={1 / 60} updatePriority={-100} paused={!visible || contextLost || restoring}>
               <VillageBounds />
-              <ChristmasVillage animate={animate} restored={restored} cinematic={restoring && animate}
+              <ChristmasVillage animate={animate} restored={restored} cinematic={restoring && animate} overview={view.id === 'square' && !riding}
                 trainRunning={trainRunning} riding={riding} transform={transform} onStopChange={setAtStation} />
+              {pedestalActive && (
+                <mesh position={[0, 0.53, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+                  <ringGeometry args={[1.9, 2.2, 48]} />
+                  <meshBasicMaterial color="#ffe098" />
+                </mesh>
+              )}
               <StarFragments fragments={fragments} animate={animate} onCollect={onCollect} />
-              <PlayerController riding={riding} spawnRevision={spawnRevision} input={input} transform={transform} animate={animate && !missionOpen && !restoring} onReady={markReady}
+              <PlayerController trainMoving={trainRunning && !atStation} riding={riding} spawnRevision={spawnRevision} input={input} transform={transform} animate={animate && !restoring} onReady={markReady}
                 onFootstep={inputEnabled ? onFootstep : () => {}} />
               <FollowCamera view={view} riding={riding} transform={transform} reducedMotion={Boolean(reducedMotion)} spawnRevision={spawnRevision} />
             </Physics>

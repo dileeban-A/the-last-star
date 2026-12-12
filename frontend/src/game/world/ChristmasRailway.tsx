@@ -5,7 +5,7 @@ import { StaticScenery } from '@/game/world/StaticScenery'
 import { ElfPlayer } from '@/game/player/ElfPlayer'
 import type { PlayerMovement } from '@/game/player/playerMovement'
 import { Block } from '@/game/world/VillageBuildings'
-import { railwayCoachName, railwayCurve, railwayEngineName, railwayLength, railwayState } from '@/game/world/railwayLayout'
+import { railwayCoachName, railwayCurve, railwayEngineName, railwayGiftCarName, railwayLength, railwayState } from '@/game/world/railwayLayout'
 
 const sections = 248
 const gauge = 0.64
@@ -218,7 +218,7 @@ export function ChristmasRailway({ animate, riding, transform, onStopChange }: {
     <>
       <RailwayTrack />
       <group name={railwayEngineName} ref={engine}><StaticScenery><Engine /></StaticScenery></group>
-      <group name="First gift carriage" ref={firstCar}><StaticScenery><GiftCar red /></StaticScenery></group>
+      <group name={railwayGiftCarName} ref={firstCar}><StaticScenery><GiftCar red /></StaticScenery></group>
       <group name={railwayCoachName} ref={secondCar}>
         <StaticScenery><PassengerCar /></StaticScenery>
         {riding && <group position={[0, 0.58, -0.24]} scale={0.8}>

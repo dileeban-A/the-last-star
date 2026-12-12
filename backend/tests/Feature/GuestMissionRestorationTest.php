@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Game\StarHunt;
 use App\Http\Support\GuestSessionCookie;
 use App\Models\GameSession;
 use App\Models\Mission;
@@ -59,7 +60,7 @@ class GuestMissionRestorationTest extends TestCase
         $this->assertDatabaseCount('mission_progress', 1);
     }
 
-    public function test_restoration_requires_all_five_missions_and_fragments_and_is_idempotent(): void
+    public function test_restoration_requires_all_ten_hidden_pieces_and_is_idempotent(): void
     {
         $this->seed();
         $guest = GameSession::query()->create();
@@ -67,16 +68,11 @@ class GuestMissionRestorationTest extends TestCase
         $this->withCredentials()->withCookie(GuestSessionCookie::NAME, $guest->id);
         $this->putJson(self::BASE.'/star/restoration')->assertConflict();
 
-        $missions = [
-            'lantern-trail' => [2, 0, 3, 1],
-            'frozen-chimes' => [1, 3, 0, 2, 1],
-            'workshop-rescue' => [1, 2, 0],
-            'sleigh-run' => [2, 0, 1, 0, 2],
-            'bell-tower' => [1, 3, 2],
-        ];
+        $guest->star_restored_at = now()->subDay();
+        $guest->save();
+        $this->getJson(self::BASE.'/fragments')->assertJsonPath('meta.restored_at', null);
 
-        foreach ($missions as $slug => $moves) {
-            $this->putJson(self::BASE."/missions/{$slug}/completion", ['moves' => $moves])->assertOk();
+        foreach (array_keys(StarHunt::PIECES) as $slug) {
             $this->putJson(self::BASE.'/star/restoration')->assertConflict();
             $this->putJson(self::BASE."/fragments/{$slug}")->assertOk();
         }

@@ -21,7 +21,7 @@ export const challenges = {
   },
   'sleigh-run': {
     kind: 'sleigh',
-    brief: 'Steer the sleigh through five snow gates. Choose the clear lane at each gate.',
+    brief: 'Tap the lane marked Clear to pass each gate. If you hit an obstacle, try another lane at the same gate.',
     options: ['Left lane', 'Middle lane', 'Right lane'],
     obstacles: [
       ['Snowbank', 'Fallen branches', 'Clear'],

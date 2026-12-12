@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api\V1;
 
 use App\Game\MissionChallenges;
+use App\Game\StarHunt;
 use App\Http\Controllers\Controller;
 use App\Http\Support\GuestSessionCookie;
 use App\Models\GameSession;
@@ -24,14 +25,14 @@ class GuestProgressController extends Controller
 
         $progress = $session->missionProgress()->get()->keyBy('mission_id');
 
-        $fragments = Mission::query()->orderBy('position')->get()->map(
+        $fragments = Mission::query()->whereIn('slug', array_keys(StarHunt::PIECES))->orderBy('position')->get()->map(
             fn (Mission $mission): array => $this->fragmentData($mission, $progress->get($mission->id)),
         );
 
         return $this->json([
             'data' => $fragments,
             'meta' => [
-                'restored_at' => $session->star_restored_at?->toISOString(),
+                'restored_at' => $session->hunt_restored_at?->toISOString(),
                 'leaderboard_name' => $session->leaderboardEntry()->value('display_name'),
             ],
         ]);
@@ -43,6 +44,21 @@ class GuestProgressController extends Controller
 
         if ($session === null) {
             return $this->missingSession();
+        }
+
+        if (isset(StarHunt::PIECES[$mission->slug])) {
+            $now = now();
+            $session->missionProgress()->insertOrIgnore([
+                'game_session_id' => $session->id,
+                'mission_id' => $mission->id,
+                'fragment_collected_at' => $now,
+                'created_at' => $now,
+                'updated_at' => $now,
+            ]);
+
+            $entry = $session->missionProgress()->where('mission_id', $mission->id)->firstOrFail();
+
+            return $this->json(['data' => $this->fragmentData($mission, $entry)]);
         }
 
         $progress = $session->missionProgress()->where('mission_id', $mission->id);
@@ -101,21 +117,24 @@ class GuestProgressController extends Controller
             return $this->missingSession();
         }
 
-        if ($session->star_restored_at === null) {
-            $required = MissionChallenges::slugs();
-            $ready = $session->missionProgress()->whereNotNull('completed_at')->whereNotNull('fragment_collected_at')
+        if ($session->hunt_restored_at === null) {
+            $required = array_keys(StarHunt::PIECES);
+            $ready = $session->missionProgress()->whereNotNull('fragment_collected_at')
                 ->whereHas('mission', fn ($query) => $query->whereIn('slug', $required))->count();
 
             if ($ready !== count($required)) {
-                return $this->json(['message' => 'Complete all five missions and collect every fragment first.'], 409);
+                return $this->json(['message' => 'Find all ten hidden star pieces first.'], 409);
             }
 
-            GameSession::query()->whereKey($session->id)->whereNull('star_restored_at')
-                ->update(['star_restored_at' => now()]);
+            GameSession::query()->whereKey($session->id)->whereNull('hunt_restored_at')
+                ->update([
+                    'hunt_restored_at' => now(),
+                    'star_restored_at' => DB::raw('COALESCE(star_restored_at, CURRENT_TIMESTAMP)'),
+                ]);
             $session->refresh();
         }
 
-        return $this->json(['data' => ['restored_at' => $session->star_restored_at->toISOString()]]);
+        return $this->json(['data' => ['restored_at' => $session->hunt_restored_at->toISOString()]]);
     }
 
     private function missingSession(): JsonResponse

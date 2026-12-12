@@ -5,10 +5,8 @@ import { AudioControls } from '@/audio/AudioControls'
 import { useVillageAudio } from '@/audio/useVillageAudio'
 import { GuestSharing } from '@/pages/GuestSharing'
 import { FragmentTracker } from '@/game/collectibles/FragmentTracker'
-import { isMissionSlug, type MissionSlug } from '@/game/missions/challenges'
-import { MissionDialog } from '@/game/missions/MissionDialog'
 import { celebrationView, followView, squareView, villageViews, type VillageView } from '@/game/world/villageLayout'
-import { collectGuestFragment, restoreGuestStar, type GuestFragment, type GuestProgress } from '@/services/fragments'
+import { collectGuestFragment, restoreGuestStar, type GuestProgress } from '@/services/fragments'
 
 const GameCanvas = lazy(() => import('@/game/GameCanvas'))
 
@@ -22,7 +20,7 @@ export function GuestVillage({ initialProgress }: { initialProgress: GuestProgre
   const [saving, setSaving] = useState<string[]>([])
   const [failed, setFailed] = useState<string[]>([])
   const [notice, setNotice] = useState('')
-  const [mission, setMission] = useState<(GuestFragment & { slug: MissionSlug }) | null>(null)
+  const [nearPedestal, setNearPedestal] = useState(false)
   const [restored, setRestored] = useState(initialProgress.meta.restored_at !== null)
   const [restoring, setRestoring] = useState(false)
   const [savingRestoration, setSavingRestoration] = useState(false)
@@ -70,8 +68,10 @@ export function GuestVillage({ initialProgress }: { initialProgress: GuestProgre
     setView(squareView)
   }
 
+  const canRestore = fragments.length === 10 && fragments.every((fragment) => fragment.collected_at !== null)
+
   function restore() {
-    if (requests.current.has('restoration')) return
+    if (!canRestore || !nearPedestal || restored || requests.current.has('restoration')) return
 
     const request = new AbortController()
     requests.current.set('restoration', request)
@@ -93,11 +93,9 @@ export function GuestVillage({ initialProgress }: { initialProgress: GuestProgre
       })
   }
 
-  const canRestore = fragments.length === 5 && fragments.every((fragment) => fragment.completed_at && fragment.collected_at)
-
   const collect = useCallback((slug: string) => {
     const fragment = fragments.find((entry) => entry.slug === slug)
-    if (!fragment || fragment.collected_at !== null || fragment.completed_at === null || requests.current.has(slug)) return
+    if (!fragment || fragment.collected_at !== null || requests.current.has(slug)) return
 
     const request = new AbortController()
     requests.current.set(slug, request)
@@ -109,14 +107,14 @@ export function GuestVillage({ initialProgress }: { initialProgress: GuestProgre
         if (request.signal.aborted) return
 
         setFragments((previous) => previous.map((entry) => entry.slug === slug ? collected : entry))
-        setNotice(`${collected.title} fragment collected.`)
+        setNotice(`Star piece found near ${collected.title}.`)
         play('fragment')
       })
       .catch(() => {
         if (request.signal.aborted) return
 
         setFailed((previous) => [...previous, slug])
-        setNotice(`Could not save the ${fragment.title} fragment. Retry to keep it.`)
+        setNotice(`Could not save a star piece. Use Retry pickup to keep it.`)
       })
       .finally(() => {
         if (request.signal.aborted) return
@@ -158,34 +156,27 @@ export function GuestVillage({ initialProgress }: { initialProgress: GuestProgre
       </div>
       {(restored || canRestore) && (
         <section className="restoration-panel" aria-label="Star restoration">
-          <p role="status">{restored ? restoring ? 'The fragments are coming together…' : 'The Christmas star is restored.' : 'The five fragments are ready to reunite.'}</p>
+          <p role="status">{restored ? restoring ? 'The fragments are coming together…' : 'The Christmas star is restored.' : nearPedestal ? 'Place the ten pieces on the pedestal to restore the star.' : 'Return to the gold pedestal in the village center.'}</p>
           {restored ? restoring ? (
             <button className="retry-button" type="button" onClick={skipCelebration}>Skip celebration</button>
           ) : !reduceMotion && (
             <button className="retry-button" type="button" onClick={playCelebration}>Replay celebration</button>
           ) : (
-            <button className="journey-button" type="button" onClick={restore} disabled={savingRestoration}>
+            <button className="journey-button" type="button" onClick={restore} disabled={savingRestoration || !nearPedestal}>
               {savingRestoration ? 'Restoring…' : 'Restore the star'}
             </button>
           )}
           {restorationError && <p role="alert" className="landing-error">{restorationError}</p>}
         </section>
       )}
+      <FragmentTracker fragments={fragments} saving={saving.length > 0} failed={failed} notice={notice} onRetry={collect} />
       <div ref={scene}>
         <Suspense fallback={<div className="game-viewport game-render-feedback" role="status">Loading the village…</div>}>
           <GameCanvas view={view} onResetView={() => setView(followView)} fragments={fragments} onCollect={collect}
-            restoring={restoring} restored={restored} missionOpen={mission !== null} onFootstep={onFootstep} />
+            restoring={restoring} restored={restored} pedestalActive={canRestore && !restored} onPedestalProximity={setNearPedestal} onFootstep={onFootstep} />
         </Suspense>
       </div>
-      <FragmentTracker fragments={fragments} saving={saving} failed={failed} notice={notice} onRetry={collect}
-        onMission={(fragment) => {
-          if (!restoring && isMissionSlug(fragment.slug)) setMission({ ...fragment, slug: fragment.slug })
-        }} />
       {restored && <GuestSharing initialName={initialProgress.meta.leaderboard_name} />}
-      {mission && <MissionDialog mission={mission} onClose={() => setMission(null)} onSolved={(progress) => {
-        setFragments((previous) => previous.map((entry) => entry.slug === progress.slug ? progress : entry))
-        play('mission')
-      }} />}
     </main>
   )
 }

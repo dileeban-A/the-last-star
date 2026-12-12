@@ -1,6 +1,6 @@
 type Point = [number, number, number]
 
-type FixedViewId = 'square' | 'railway' | 'station' | 'celebration' | 'lantern-trail' | 'frozen-chimes' | 'workshop-rescue' | 'sleigh-run' | 'bell-tower'
+type FixedViewId = 'square' | 'railway' | 'station' | 'celebration' | 'lantern-trail' | 'frozen-chimes' | 'workshop-rescue' | 'sleigh-run' | 'bell-tower' | 'clock-tower' | 'church'
 
 export type VillageView =
   | { id: 'follow'; label: string }
@@ -21,5 +21,7 @@ export const villageViews: readonly VillageView[] = [
   { id: 'frozen-chimes', label: 'Frozen Chimes', position: [-14, 8, 4], target: [-16, 0.45, -8] },
   { id: 'workshop-rescue', label: 'Workshop Rescue', position: [1, 9, 5], target: [9, 1.8, -9] },
   { id: 'sleigh-run', label: 'Sleigh Run', position: [11, 7, 22], target: [15, 1, 10] },
+  { id: 'church', label: 'Christmas Church', position: [-8, 9, -6], target: [-14, 3.7, -17] },
+  { id: 'clock-tower', label: 'Clock Tower', position: [1, 8.5, 3], target: [5.1, 4.4, -10.4] },
   { id: 'bell-tower', label: 'Bell Tower', position: [6, 12, -0.5], target: [0, 4, -17] },
 ]

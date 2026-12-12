@@ -6,10 +6,12 @@ import { clearsRailway } from '@/game/world/railwayLayout'
 import { ChristmasStation, Snowmen } from '@/game/world/WinterLandmarks'
 import type { PlayerMovement } from '@/game/player/playerMovement'
 import { WinterClouds } from '@/game/world/WinterClouds'
+import { SnowyFoothills } from '@/game/world/SnowyFoothills'
 import { playerBounds } from '@/game/player/playerMovement'
+import { VillageSnow } from '@/game/world/VillageSnow'
 import { StaticScenery } from '@/game/world/StaticScenery'
 import { StarCelebration } from '@/game/effects/StarCelebration'
-import { BellTower, Block, Cottage } from '@/game/world/VillageBuildings'
+import { BellTower, Block, ClockTower, Cottage, VillageChurch } from '@/game/world/VillageBuildings'
 
 const cottages = [
   { position: [-9, 0, -8], angle: 0.34, scale: 1.01, siding: '#855747' },
@@ -18,6 +20,8 @@ const cottages = [
   { position: [10, 0, -9], angle: -0.3, scale: 1.12, siding: '#7d3c47', workshop: true },
   { position: [15, 0, -4], angle: -0.64, scale: 0.88, siding: '#496461' },
   { position: [-8, 0, 5], angle: 1.04, scale: 0.9, siding: '#61526d' },
+  { position: [12, 0, -19], angle: -0.18, scale: 0.86, siding: '#6f4c60' },
+  { position: [18.2, 0, 4.6], angle: -0.55, scale: 0.86, siding: '#6d6650' },
   { position: [8, 0, 7], angle: -0.8, scale: 0.92, siding: '#6f5547' },
 ] satisfies Parameters<typeof Cottage>[0][]
 
@@ -32,7 +36,7 @@ const villagePines = [
   [-30, -13, 1.2], [-28, -20, 1.08], [-22, -26, 0.87], [-15, -30, 1.15],
   [-9, -34, 0.98], [2, -34, 1.3], [11, -32, 1.25], [20, -28, 1.1],
   [-20, 2, 0.92], [-17, 14, 0.88], [19, 2, 0.95], [16, -17, 1.2],
-  [-12, -18, 0.96], [12, 16, 0.95], [-11, 17, 0.9], [7, 18, 1.02],
+  [12, 16, 0.95], [-11, 17, 0.9], [7, 18, 1.02],
 ] as const
 
 function forestNoise(column: number, row: number, seed: number) {
@@ -64,9 +68,20 @@ const collidablePines = forest.filter(([x, z]) =>
   z >= playerBounds.minZ - 1 && z <= playerBounds.maxZ + 1,
 )
 
+const mountainPerimeter = Array.from({ length: 24 }, (_, index) => {
+  const angle = index / 24 * Math.PI * 2
+  const distance = 95 + Math.sin(index * 3.8) * 5
+  return [Math.cos(angle) * distance, Math.sin(angle) * distance,
+    23 + (index % 4) * 2, 32 + (index * 13 % 18)] as const
+})
+
 const ridges = [
   [-52, -71, 30, 17], [-29, -81, 22, 24], [-6, -87, 29, 28],
   [16, -82, 26, 22], [41, -74, 25, 27], [66, -66, 25, 20],
+  [-84, -45, 32, 40], [-105, -19, 40, 48], [-86, 3, 24, 27],
+  [-72, 27, 22, 25], [-108, 48, 40, 38], [-91, 66, 31, 30],
+  [87, -37, 32, 41], [111, -12, 34, 47], [87, 11, 25, 28],
+  [74, 36, 25, 30], [111, 49, 39, 41], [92, 71, 28, 31],
 ] as const
 
 const iceCollider = new Float32Array(Array.from({ length: 44 }, (_, point) => {
@@ -224,10 +239,11 @@ function SleighStation() {
   )
 }
 
-export function ChristmasVillage({ animate, restored, cinematic, trainRunning, riding, transform, onStopChange }: {
+export function ChristmasVillage({ animate, restored, cinematic, overview, trainRunning, riding, transform, onStopChange }: {
   animate: boolean
   restored: boolean
   cinematic: boolean
+  overview: boolean
   trainRunning: boolean
   riding: boolean
   transform: PlayerMovement
@@ -236,27 +252,35 @@ export function ChristmasVillage({ animate, restored, cinematic, trainRunning, r
   return (
     <>
       <color attach="background" args={['#102941']} />
-      <fog attach="fog" args={['#102941', 65, 145]} />
+      <fog attach="fog" args={['#102941', overview ? 120 : 65, overview ? 255 : 145]} />
       <hemisphereLight args={[restored ? '#ffe0aa' : '#dbeeff', '#34435a', restored ? 2.4 : 2.05]} />
       <directionalLight position={[-10, 18, 10]} color="#c9e1ff" intensity={2.3} />
       <pointLight position={[0, 3, 1.7]} color="#ffc97a" intensity={restored ? 123 : 28} distance={restored ? 25 : 13} />
 
       <mesh rotation={[-Math.PI / 2, 0, 0]}>
-        <planeGeometry args={[220, 220]} />
+        <planeGeometry args={[560, 560]} />
         <meshStandardMaterial color="#8eaabf" roughness={0.98} />
       </mesh>
       <WinterClouds />
+      <SnowyFoothills />
+      <VillageSnow animate={animate} />
       <PineForest />
       <ChristmasRailway animate={trainRunning} riding={riding} transform={transform} onStopChange={onStopChange} />
       {collidablePines.map(([x, z, scale]) => (
         <CylinderCollider key={x + ':' + z} args={[scale, 0.48 * scale]} position={[x, scale, z]} />
       ))}
       <StaticScenery>
-        {ridges.map(([x, z, radius, height]) => (
-          <mesh key={x} position={[x, height / 2 - 2, z]} rotation={[0, x * 0.05, 0]}>
-            <coneGeometry args={[radius, height, 5]} />
-            <meshStandardMaterial color="#526e87" roughness={1} flatShading />
-          </mesh>
+        {[...ridges, ...mountainPerimeter].map(([x, z, radius, height]) => (
+          <group key={x + ":" + z} name="Snowy ridge" position={[x, -1.5, z]} rotation={[0, x * 0.05, 0]}>
+            <mesh position={[0, height / 2, 0]}>
+              <coneGeometry args={[radius, height, 5]} />
+              <meshStandardMaterial color="#526e87" roughness={1} flatShading />
+            </mesh>
+            <mesh position={[0, height * 0.79 + 0.14, 0]}>
+              <coneGeometry args={[radius * 0.425, height * 0.42, 5]} />
+              <meshStandardMaterial color="#d7e7f4" roughness={1} flatShading />
+            </mesh>
+          </group>
         ))}
         {trails.map(({ x, z, width, length, angle }) => (
           <Block key={x + ':' + z} position={[x, 0.015, z]} rotation={[0, angle, 0]} size={[width, 0.04, length]} color="#708b9e" />
@@ -266,6 +290,8 @@ export function ChristmasVillage({ animate, restored, cinematic, trainRunning, r
         <ChristmasStation />
         <Snowmen />
         <BellTower />
+        <ClockTower />
+        <VillageChurch />
         <FrozenPond />
         <SleighStation />
       </StaticScenery>

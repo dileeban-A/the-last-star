@@ -75,6 +75,8 @@ Both endpoints return a `data` wrapper. A mission contains `slug`, `position`, `
 
 Open the landing page and select **Begin as guest**. The API creates or resumes the browser’s guest session and opens `/journey`. The guest cookie lasts 30 days from issuance in the same browser. A new browser or cleared cookies require a new guest entry. After verifying the session, the journey route loads the 3D Christmas village. Use WASD, the arrow keys, or the on-screen directional pad to move the elf relative to the active view. **Follow elf** tracks the character while you walk. The viewpoint controls show the village square and five mission locations. On compact screens, select a viewpoint from the menu. In touch landscape, the directional pad sits next to the village. **Reset elf position** returns the elf to the entrance and restores the follow camera. Buildings, props, and the village boundary block movement. A WebGL 2 browser is required to render the village. The engine offers a retry if WebGL fails to start or the context is interrupted.
 
+To ride the Christmas train, walk from the village entrance toward the gold marker at Christmas Station. Select **Board Christmas train** while it is stopped, then **Get off at station** when it returns. The **Christmas railway** viewpoint follows the train from outside the carriage.
+
 | Method | Endpoint | Result |
 | --- | --- | --- |
 | GET | `/api/v1/guest/session` | Returns the guest session start time, or HTTP 404 when no session is available. |

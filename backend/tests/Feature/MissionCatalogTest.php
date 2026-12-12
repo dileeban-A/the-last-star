@@ -65,7 +65,7 @@ class MissionCatalogTest extends TestCase
         $first->delete();
 
         $this->assertDatabaseCount('mission_progress', 0);
-        $this->assertDatabaseCount('missions', 5);
+        $this->assertDatabaseCount('missions', 15);
         $this->assertDatabaseCount('game_sessions', 1);
     }
 

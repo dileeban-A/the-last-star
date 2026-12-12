@@ -35,7 +35,7 @@ export function HomePage() {
         <section className="landing-copy" aria-labelledby="landing-title">
           <h1 id="landing-title">The Last <em>Star</em></h1>
           <p className="landing-tagline">Bring Christmas Back to Life.</p>
-          <p className="landing-story">The Christmas star has shattered. Recover its five fragments and bring the light back to a village lost in winter darkness.</p>
+          <p className="landing-story">The Christmas star has shattered. Find its ten hidden pieces and bring the light back to a village lost in winter darkness.</p>
           <button className="journey-button" type="button" disabled={pending} onClick={beginJourney}>
             {pending ? 'Opening your journey…' : 'Begin as guest'}
             <ArrowRight size={18} aria-hidden="true" />

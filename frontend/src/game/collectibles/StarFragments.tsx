@@ -6,11 +6,16 @@ import { playerBodyName } from '@/game/player/playerMovement'
 import type { GuestFragment } from '@/services/fragments'
 
 const placements: Record<string, { position: [number, number, number]; color: string }> = {
-  'lantern-trail': { position: [-10.4, 1.25, 11], color: '#ff9f6a' },
-  'frozen-chimes': { position: [-16, 1.25, -6], color: '#7ee6ff' },
-  'workshop-rescue': { position: [9, 1.25, -5.7], color: '#ffdb75' },
-  'sleigh-run': { position: [14.4, 1.25, 12], color: '#83eac6' },
-  'bell-tower': { position: [0, 1.25, -13.2], color: '#c5acff' },
+  'cottage-step': { position: [-7, 1.05, 8.2], color: '#ffdb75' },
+  'workshop-back': { position: [10, 1.05, -13], color: '#ffdb75' },
+  'clock-tower-back': { position: [5.1, 1.05, -13.15], color: '#ffdb75' },
+  'north-cottage': { position: [-7, 1.05, -20.4], color: '#ffdb75' },
+  'eastern-cottage': { position: [16.8, 1.05, 7.2], color: '#ffdb75' },
+  'west-pine': { position: [-20.8, 1.05, 0.25], color: '#ffdb75' },
+  'southwest-pine': { position: [-11.4, 1.05, 15.4], color: '#ffdb75' },
+  'southeast-pine': { position: [12.4, 1.05, 14.35], color: '#ffdb75' },
+  'east-pine': { position: [19.4, 1.05, 0.5], color: '#ffdb75' },
+  'northeast-pine': { position: [16.25, 1.05, -18.6], color: '#ffdb75' },
 }
 
 function Fragment({ position, color, animate, onTouch }: {
@@ -61,7 +66,7 @@ export function StarFragments({ fragments, animate, onCollect }: {
 }) {
   return fragments.map((fragment) => {
     const placement = placements[fragment.slug]
-    if (fragment.collected_at !== null || fragment.completed_at === null || !placement) return null
+    if (fragment.collected_at !== null || !placement) return null
 
     return <Fragment key={fragment.slug} {...placement} animate={animate} onTouch={() => onCollect(fragment.slug)} />
   })

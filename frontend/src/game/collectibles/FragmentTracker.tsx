@@ -1,51 +1,30 @@
-import { Check, Diamond, Lock } from 'lucide-react'
 import type { GuestFragment } from '@/services/fragments'
 
-export function FragmentTracker({ fragments, saving, failed, notice, onRetry, onMission }: {
+export function FragmentTracker({ fragments, saving, failed, notice, onRetry }: {
   fragments: GuestFragment[]
-  saving: string[]
+  saving: boolean
   failed: string[]
   notice: string
   onRetry: (slug: string) => void
-  onMission: (fragment: GuestFragment) => void
 }) {
   const collected = fragments.filter((fragment) => fragment.collected_at !== null).length
-  const completed = fragments.filter((fragment) => fragment.completed_at !== null).length
 
   return (
     <section className="fragment-tracker" aria-labelledby="fragment-heading">
       <div className="fragment-heading">
-        <h2 id="fragment-heading">Missions and star fragments</h2>
-        <span role="status">{completed} / {fragments.length} missions · {collected} / {fragments.length} collected</span>
+        <h2 id="fragment-heading">Find 10 hidden star pieces</h2>
+        <span role="status">{collected} / 10 found</span>
       </div>
       <p className="fragment-help">
-        {fragments.length === 0 ? 'The mission catalog is unavailable.' :
-          completed === fragments.length && collected === fragments.length ? 'All missions and fragments complete.' :
-          'Play a mission to unlock its fragment. Walk up to the glowing crystal at that landmark to collect it.'}
+        {fragments.length === 0 ? 'The star pieces could not be loaded.' :
+          collected === 10 ? 'All ten star pieces found.' :
+          'Walk up to glowing pieces to collect them. Check around buildings and behind pine trees.'}
       </p>
-      <ol className="fragment-list">
-        {fragments.map((fragment) => {
-          const done = fragment.collected_at !== null
-          const unlocked = fragment.completed_at !== null
-          const Icon = done ? Check : unlocked ? Diamond : Lock
-
-          return (
-            <li key={fragment.slug} className="fragment-item" data-collected={done}>
-              <Icon size={15} aria-hidden="true" />
-              <span>{fragment.title}</span>
-              <span className="sr-only">{done ? 'Collected' : unlocked ? 'Unlocked' : 'Locked'}</span>
-              {!unlocked && <button type="button" className="fragment-retry" onClick={() => onMission(fragment)}
-                aria-label={`Play ${fragment.title}`}>Play</button>}
-              {unlocked && !done && <span className="fragment-secondary">Unlocked</span>}
-              {saving.includes(fragment.slug) && <span className="fragment-secondary">Saving…</span>}
-              {failed.includes(fragment.slug) && (
-                <button type="button" className="fragment-retry" onClick={() => onRetry(fragment.slug)}
-                  aria-label={`Retry ${fragment.title} pickup`}>Retry</button>
-              )}
-            </li>
-          )
-        })}
-      </ol>
+      {saving && <p role="status">Saving pickup…</p>}
+      {failed.map((slug) => (
+        <button key={slug} type="button" className="retry-button" onClick={() => onRetry(slug)}
+          aria-label={`Retry pickup near ${fragments.find((piece) => piece.slug === slug)?.title}`}>Retry pickup</button>
+      ))}
       {notice && <p className="fragment-notice" role="status">{notice}</p>}
     </section>
   )

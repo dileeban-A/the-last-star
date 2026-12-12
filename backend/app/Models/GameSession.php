@@ -13,7 +13,7 @@ class GameSession extends Model
 
     protected function casts(): array
     {
-        return ['star_restored_at' => 'datetime'];
+        return ['star_restored_at' => 'datetime', 'hunt_restored_at' => 'datetime'];
     }
 
     public function leaderboardEntry(): HasOne

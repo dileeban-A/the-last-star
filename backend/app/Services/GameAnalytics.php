@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Game\MissionChallenges;
+use App\Game\StarHunt;
 use App\Models\ChristmasGreeting;
 use App\Models\GameSession;
 use App\Models\LeaderboardEntry;
@@ -60,13 +61,17 @@ class GameAnalytics
                         'missionProgress',
                         fn (Builder $query) => $query->where('completed_at', '<', $end),
                     )->count(),
-                    'collected_all_fragments' => (clone $cohort)->whereHas(
-                        'missionProgress',
-                        fn (Builder $query) => $query->where('fragment_collected_at', '<', $end)
-                            ->whereHas('mission', fn (Builder $mission) => $mission->whereIn('slug', $requiredMissions)),
-                        '=',
-                        count($requiredMissions),
-                    )->count(),
+                    'collected_all_fragments' => (clone $cohort)->where(function (Builder $query) use ($end, $requiredMissions): void {
+                        foreach ([$requiredMissions, array_keys(StarHunt::PIECES)] as $catalog) {
+                            $query->orWhereHas(
+                                'missionProgress',
+                                fn (Builder $progress) => $progress->where('fragment_collected_at', '<', $end)
+                                    ->whereHas('mission', fn (Builder $mission) => $mission->whereIn('slug', $catalog)),
+                                '=',
+                                count($catalog),
+                            );
+                        }
+                    })->count(),
                     'restored_star' => (clone $cohort)->where('star_restored_at', '<', $end)->count(),
                 ],
                 'daily' => $series,

@@ -15,16 +15,16 @@ class GuestFragmentTest extends TestCase
 
     private const ENDPOINT = '/api/v1/guest/fragments';
 
-    public function test_catalog_returns_five_ordered_fragments_for_guest(): void
+    public function test_catalog_returns_ten_ordered_fragments_for_guest(): void
     {
         $this->seed();
         $guest = GameSession::query()->create();
 
         $response = $this->withCredentials()->withCookie(GuestSessionCookie::NAME, $guest->id)
-            ->getJson(self::ENDPOINT)->assertOk()->assertJsonCount(5, 'data');
+            ->getJson(self::ENDPOINT)->assertOk()->assertJsonCount(10, 'data');
 
-        $this->assertSame([1, 2, 3, 4, 5], array_column($response->json('data'), 'position'));
-        $this->assertSame(array_fill(0, 5, null), array_column($response->json('data'), 'collected_at'));
+        $this->assertSame(range(6, 15), array_column($response->json('data'), 'position'));
+        $this->assertSame(array_fill(0, 10, null), array_column($response->json('data'), 'collected_at'));
     }
 
     public function test_pickup_is_idempotent_and_cannot_target_another_guest(): void
@@ -34,15 +34,13 @@ class GuestFragmentTest extends TestCase
         $other = GameSession::query()->create();
         $this->withCredentials()->withCookie(GuestSessionCookie::NAME, $guest->id);
 
-        $this->putJson('/api/v1/guest/missions/lantern-trail/completion', ['moves' => [2, 0, 3, 1]])->assertOk();
-
-        $first = $this->putJson(self::ENDPOINT.'/lantern-trail', ['game_session_id' => $other->id])
-            ->assertOk()->assertJsonPath('data.fragment_code', 'ember');
+        $first = $this->putJson(self::ENDPOINT.'/cottage-step', ['game_session_id' => $other->id])
+            ->assertOk()->assertJsonPath('data.fragment_code', 'cottage-step');
         $collectedAt = $first->json('data.collected_at');
 
         $this->assertNotNull($collectedAt);
         $this->travel(2)->minutes();
-        $this->putJson(self::ENDPOINT.'/lantern-trail')->assertOk()->assertExactJson($first->json());
+        $this->putJson(self::ENDPOINT.'/cottage-step')->assertOk()->assertExactJson($first->json());
         $this->getJson(self::ENDPOINT)->assertOk()->assertJsonPath('data.0.collected_at', $collectedAt);
 
         $this->assertDatabaseCount('mission_progress', 1);
@@ -77,7 +75,7 @@ class GuestFragmentTest extends TestCase
         $this->seed();
 
         $this->getJson(self::ENDPOINT)->assertUnauthorized();
-        $this->putJson(self::ENDPOINT.'/lantern-trail')->assertUnauthorized();
+        $this->putJson(self::ENDPOINT.'/cottage-step')->assertUnauthorized();
 
         $guest = GameSession::query()->create();
         $this->withCredentials()->withCookie(GuestSessionCookie::NAME, $guest->id)

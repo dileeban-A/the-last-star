@@ -34,6 +34,15 @@ export function MissionDialog({ mission, onSolved, onClose }: {
   const ready = challenge.kind === 'bells' || moves.length === length
 
   function playMove(index: number) {
+    if (challenge.kind === 'sleigh') {
+      const lane = challenge.obstacles[moves.length]?.[index]
+      if (!lane) return
+      if (lane !== 'Clear') {
+        setError(`${challenge.options[index]} is blocked by ${lane.toLowerCase()}. Pick the lane marked Clear to pass this gate.`)
+        return
+      }
+    }
+
     setMoves((current) => current.length < length ? [...current, index] : current)
     setError('')
   }
@@ -101,7 +110,7 @@ export function MissionDialog({ mission, onSolved, onClose }: {
           {challenge.kind === 'sleigh' && moves.length < length && (
             <p className="mission-clue" aria-live="polite">Gate {moves.length + 1} of {length}</p>
           )}
-          <div className="mission-options">
+          {(challenge.kind !== 'sleigh' || !ready) && <div className="mission-options">
             {challenge.kind === 'bells' ? challenge.dials.map((label, index) => (
               <button type="button" className="village-view" key={label} disabled={saving} onClick={() => {
                 setDials((current) => current.map((position, dial) => dial === index ? (position + 1) % 4 : position))
@@ -113,18 +122,26 @@ export function MissionDialog({ mission, onSolved, onClose }: {
                 {label}{challenge.kind === 'sleigh' && !ready ? ` · ${challenge.obstacles[moves.length][index]}` : ''}
               </button>
             ))}
-          </div>
-          {challenge.kind !== 'bells' && (
+          </div>}
+          {challenge.kind === 'sleigh' ? (
+            <p className="mission-sequence" aria-live="polite">
+              {ready ? 'All gates passed. Finish the run to unlock the fragment.' : `${moves.length} of ${length} gates passed`}
+            </p>
+          ) : challenge.kind !== 'bells' && (
             <p className="mission-sequence" aria-live="polite">
               {moves.length} / {length} selected{moves.length ? ` · ${moves.map((move) => challenge.options[move]).join(', ')}` : ''}
             </p>
           )}
           {error && <p className="landing-error" role="alert">{error}</p>}
           <div className="mission-actions">
-            <button className="retry-button" type="button" disabled={saving} onClick={clear}>Clear attempt</button>
-            <button className="village-view" type="button" disabled={saving || !ready} onClick={submit}>
-              {saving ? 'Saving…' : 'Submit attempt'}
+            <button className="retry-button" type="button" disabled={saving} onClick={clear}>
+              {challenge.kind === 'sleigh' ? 'Restart run' : 'Clear attempt'}
             </button>
+            {(challenge.kind !== 'sleigh' || ready) && (
+              <button className="village-view" type="button" disabled={saving || !ready} onClick={submit}>
+                {saving ? 'Saving…' : challenge.kind === 'sleigh' ? 'Finish run' : 'Submit attempt'}
+              </button>
+            )}
           </div>
         </div>
       )}

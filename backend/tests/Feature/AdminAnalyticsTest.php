@@ -42,7 +42,7 @@ class AdminAnalyticsTest extends TestCase
         $midway = $this->guest($now);
         $this->guest($now->addDay()->startOfDay());
 
-        foreach (Mission::query()->get() as $mission) {
+        foreach (Mission::query()->where('position', '<=', 5)->get() as $mission) {
             $this->progress($finished, $mission, $yesterday, $yesterday);
         }
 

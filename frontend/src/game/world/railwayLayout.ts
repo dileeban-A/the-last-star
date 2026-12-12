@@ -2,6 +2,14 @@ import { CatmullRomCurve3, Vector3 } from 'three'
 
 export const railwayEngineName = 'Christmas steam train'
 export const railwayCoachName = 'Christmas passenger carriage'
+export const railwayGiftCarName = 'First gift carriage'
+
+export const trainHitboxes = [
+  { name: railwayEngineName, halfWidth: 0.94, halfLength: 2.12 },
+  { name: railwayGiftCarName, halfWidth: 0.89, halfLength: 1.52 },
+  { name: railwayCoachName, halfWidth: 0.97, halfLength: 1.64 },
+] as const
+
 export const stationBoardingPoint = { x: 0, z: 16.8 }
 export const stationBoardingRadius = 2.5
 export const stationDwellSeconds = 6
