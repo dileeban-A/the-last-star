@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { Howl } from 'howler'
 
 const tracks = {
-  music: { file: 'winter-lanterns', level: 0.46 },
+  music: { file: 'we-wish-you-a-merry-christmas', format: 'wav', level: 0.46 },
   fragment: { file: 'fragment', level: 0.8 },
   mission: { file: 'mission', level: 0.72 },
   restoration: { file: 'restoration', level: 0.76 },
@@ -90,8 +90,9 @@ export function useVillageAudio() {
     enabledRef.current = true
     setEnabled(true)
     for (const track of Object.keys(tracks) as Track[]) {
-      const { file, level } = tracks[track]
-      const format = track === 'santa' ? tracks.santa.format : 'mp3'
+      const settings = tracks[track]
+      const { file, level } = settings
+      const format = 'format' in settings ? settings.format : 'mp3'
       sounds.current[track] ??= new Howl({
         src: [`${import.meta.env.BASE_URL}audio/${file}.${format}`],
         format: [format],
